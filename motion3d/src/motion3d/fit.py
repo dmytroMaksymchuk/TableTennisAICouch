@@ -1,0 +1,322 @@
+"""Fit a metric 3D skeleton with constant bone lengths to per-frame 2D keypoints + relative depth.
+
+Model: pinhole camera (focal f px, principal point at image centre). Unknowns are the camera-frame
+3D positions of every joint in every frame, one length per bone (shared by all frames, left and
+right pulled together), and a depth scale for the network's relative depth.
+
+Loss terms
+- reprojection: projected joints match the 2D keypoints (Huber, weighted by keypoint confidence)
+- depth: joint depth relative to the pelvis follows the network's relative depth (weak)
+- bones: each bone keeps its length in every frame
+- scale: shank + thigh + torso = 0.779 x the subject's height (anthropometric prior)
+- smoothness: small penalty on 3D acceleration (lets real fast motion through)
+
+Afterwards the camera-frame result is rotated into a floor-aligned world frame (see SCHEMA.md).
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+import numpy as np
+
+from . import skeleton as S
+from .pose import PoseTrack
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Fit3D:
+    joints_world: np.ndarray     # F x J x 3
+    joints_cam: np.ndarray       # F x J x 3
+    kp2d: np.ndarray             # F x J x 2 (after left/right fixes and gap filling)
+    score: np.ndarray            # F x J
+    valid: np.ndarray            # F
+    bone_lengths: dict[str, float]
+    R_world: np.ndarray          # 3x3, world = R @ (cam - origin)
+    origin_cam: np.ndarray       # 3
+    focal_px: float
+    pitch_deg: float
+    reproj_px: float
+    raw_bone_cv: float
+    depth_scale: float
+
+
+# ---------------------------------------------------------------- 2D clean-up
+
+_CHAINS = {
+    "arm": ["shoulder", "elbow", "wrist", "hand_index", "hand_mid", "hand_pinky"],
+    "leg": ["hip", "knee", "ankle", "bigtoe", "heel"],
+}
+
+
+def fix_left_right(kp: np.ndarray, sc: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
+    """Undo frame-to-frame left/right label swaps per limb chain (common in side views)."""
+    kp, sc = kp.copy(), sc.copy()
+    swaps = 0
+    last = None
+    for t in range(len(kp)):
+        if not valid[t]:
+            continue
+        if last is not None:
+            for parts in _CHAINS.values():
+                li = [S.IDX["l_" + p] for p in parts]
+                ri = [S.IDX["r_" + p] for p in parts]
+                same = np.linalg.norm(kp[t, li] - kp[last, li], axis=1).sum() + np.linalg.norm(kp[t, ri] - kp[last, ri], axis=1).sum()
+                swap = np.linalg.norm(kp[t, ri] - kp[last, li], axis=1).sum() + np.linalg.norm(kp[t, li] - kp[last, ri], axis=1).sum()
+                if swap < 0.5 * same:
+                    kp[t, li], kp[t, ri] = kp[t, ri].copy(), kp[t, li].copy()
+                    sc[t, li], sc[t, ri] = sc[t, ri].copy(), sc[t, li].copy()
+                    swaps += 1
+        last = t
+    return kp, sc, swaps
+
+
+def fill_gaps(x: np.ndarray, valid: np.ndarray, max_gap: int) -> tuple[np.ndarray, np.ndarray]:
+    """Linear interpolation over short invalid runs along axis 0. Returns (x, new_valid)."""
+    x = x.copy()
+    v = valid.copy()
+    F = len(valid)
+    t = 0
+    while t < F:
+        if valid[t]:
+            t += 1
+            continue
+        s = t
+        while t < F and not valid[t]:
+            t += 1
+        e = t  # first valid after gap
+        if s > 0 and e < F and (e - s) <= max_gap:
+            a, b = x[s - 1], x[e]
+            for k in range(s, e):
+                w = (k - s + 1) / (e - s + 1)
+                x[k] = (1 - w) * a + w * b
+            v[s:e] = True
+    return x, v
+
+
+# ---------------------------------------------------------------- fit
+
+def default_focal(width: int, height: int) -> float:
+    """Phone main camera, ~26 mm equivalent; video crops to ~65 deg horizontal FOV on the long side."""
+    long_side = max(width, height)
+    return 0.5 * long_side / np.tan(np.radians(65.0) / 2)
+
+
+def _init_depth(kp: np.ndarray, sc: np.ndarray, f: float, height_m: float) -> np.ndarray:
+    """Per-frame pelvis depth from pixel lengths of long bones vs their prior metric lengths."""
+    names = ["l_thigh", "r_thigh", "l_shank", "r_shank", "l_torso", "r_torso", "l_upper_arm", "r_upper_arm"]
+    bones = {b[0]: (S.IDX[b[1]], S.IDX[b[2]]) for b in S.BONES}
+    num = np.zeros(len(kp))
+    den = np.zeros(len(kp))
+    for n in names:
+        a, b = bones[n]
+        lpx = np.linalg.norm(kp[:, a] - kp[:, b], axis=1)
+        w = np.minimum(sc[:, a], sc[:, b])
+        L = S.prior_length(n, height_m)
+        # foreshortening only shrinks pixel length; take the less foreshortened via max later
+        num += w * L
+        den += w * lpx
+    z = f * num / np.maximum(den, 1e-3)
+    # foreshortening biases z upward; robust: lower envelope over a 1 s window
+    from scipy.ndimage import minimum_filter1d, uniform_filter1d
+    z = uniform_filter1d(minimum_filter1d(z, size=31), size=31) * 1.05
+    return z
+
+
+def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
+        device: str = "cuda", iters: int = 1500, progress=None, depth_source: str = "motionbert",
+        w_depth: float = 1.0) -> Fit3D:
+    import torch
+
+    F = len(track.valid)
+    kp = track.kp2d[:, S.WB_INDEX].astype(np.float64)
+    sc = track.score[:, S.WB_INDEX].astype(np.float64)
+    k3 = track.kp3d[:, S.WB_INDEX].astype(np.float64)
+    valid = track.valid.copy()
+
+    kp, sc, n_swaps = fix_left_right(kp, sc, valid)
+    max_gap = int(round(0.3 * track.fps))
+    kp_f, valid_f = fill_gaps(kp.reshape(F, -1), valid, max_gap)
+    kp = kp_f.reshape(F, S.J, 2)
+    zrel, _ = fill_gaps(k3[:, :, 2], valid, max_gap)
+    sc_f, _ = fill_gaps(sc, valid, max_gap)
+    sc = np.where(valid[:, None], sc, 0.3 * sc_f)  # interpolated frames get low weight
+    valid = valid_f
+    if valid.sum() < 10:
+        raise RuntimeError("subject not found in enough frames")
+
+    # carry first/last valid frame outward so every frame has numbers
+    vi = np.flatnonzero(valid)
+    kp[: vi[0]] = kp[vi[0]]; kp[vi[-1] + 1:] = kp[vi[-1]]
+    zrel[: vi[0]] = zrel[vi[0]]; zrel[vi[-1] + 1:] = zrel[vi[-1]]
+    w2d = np.where(valid[:, None], sc, 0.0)
+    w2d = np.clip((w2d - 0.2) / 0.6, 0, 1)
+
+    f = float(focal_px or default_focal(track.width, track.height))
+    cx, cy = track.width / 2, track.height / 2
+
+    # raw bone length variability (diagnostic): pixel bone length / pelvis depth estimate
+    zr = _init_depth(kp, w2d + 1e-3, f, height_m)
+
+    pelvis_rel = 0.5 * (zrel[:, S.IDX["l_hip"]] + zrel[:, S.IDX["r_hip"]])
+    dz = zrel - pelvis_rel[:, None]  # RTMW3D relative depth, metres (approx)
+    if depth_source == "motionbert":
+        from . import lifter
+        mb = lifter.lift(kp, np.where(valid[:, None], sc, 0.3), track.fps, track.width, track.height, device=device)
+        unit_px = min(track.width, track.height) / 2.0
+        dz = lifter.relative_depth(mb, zrel) * unit_px * zr[:, None] / f
+
+    Z0 = zr[:, None] + dz
+    X0 = (kp[..., 0] - cx) * Z0 / f
+    Y0 = (kp[..., 1] - cy) * Z0 / f
+    P0 = np.stack([X0, Y0, Z0], -1)
+
+    dev = torch.device(device if (device == "cuda" and torch.cuda.is_available()) else "cpu")
+    tt = lambda a: torch.tensor(a, dtype=torch.float32, device=dev)  # noqa: E731
+    P = torch.nn.Parameter(tt(P0))
+    bone_idx = torch.tensor(S.BONE_PAIRS, device=dev)
+    L0 = np.array([np.median(np.linalg.norm(P0[valid][:, a] - P0[valid][:, b], axis=-1)) for a, b in S.BONE_PAIRS])
+    Lp = np.array([S.prior_length(n, height_m) for n, _, _ in S.BONES])
+    logL = torch.nn.Parameter(tt(np.log(np.clip(0.5 * L0 + 0.5 * Lp, 0.02, 1.0))))
+    log_dscale = torch.nn.Parameter(tt(np.zeros(1)))
+
+    kp_t, w_t, dz_t = tt(kp), tt(w2d), tt(dz)
+    valid_t = tt(valid.astype(float))
+    sym = torch.tensor(S.symmetric_pairs(), device=dev)
+    chain = [[i for i, (n, _, _) in enumerate(S.BONES) if n in (f"l_{c}", f"r_{c}")] for c in S.STATURE_CHAIN]
+    target_chain = S.STATURE_CHAIN_FRACTION * height_m
+    lp_t = tt(Lp)
+
+    # px-equivalent of 1 m at the subject: f / depth
+    px_per_m = float(f / np.median(zr[valid]))
+    sigma_px = 3.0
+    dt = 1.0 / track.fps
+
+    opt = torch.optim.Adam([P, logL, log_dscale], lr=0.01)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, iters, eta_min=1e-4)
+    for it in range(iters):
+        opt.zero_grad()
+        Z = P[..., 2].clamp(min=0.3)
+        u = f * P[..., 0] / Z + cx
+        v = f * P[..., 1] / Z + cy
+        r = torch.sqrt((u - kp_t[..., 0]) ** 2 + (v - kp_t[..., 1]) ** 2 + 1e-6) / sigma_px
+        huber = torch.where(r < 1, 0.5 * r ** 2, r - 0.5)
+        l_reproj = (w_t * huber).sum() / w_t.sum().clamp(min=1)
+
+        pel_z = 0.5 * (P[:, S.IDX["l_hip"], 2] + P[:, S.IDX["r_hip"], 2])
+        dz_fit = P[..., 2] - pel_z[:, None]
+        l_depth = ((dz_fit - torch.exp(log_dscale) * dz_t) ** 2 * (w_t > 0)).sum() / (w_t > 0).sum().clamp(min=1)
+        l_depth = l_depth * px_per_m ** 2 / sigma_px ** 2
+
+        L = torch.exp(logL)
+        blen = torch.linalg.norm(P[:, bone_idx[:, 0]] - P[:, bone_idx[:, 1]], dim=-1)
+        l_bone = (((blen - L[None]) * px_per_m / sigma_px) ** 2).mean()
+        l_sym = (((L[sym[:, 0]] - L[sym[:, 1]]) * px_per_m / sigma_px) ** 2).sum()
+        l_prior = (((L - lp_t) / (0.15 * lp_t)) ** 2).mean()  # weak: ±15% around anthropometric
+        chain_len = sum(L[c].mean() for c in chain)
+        l_scale = ((chain_len - target_chain) / (0.01 * height_m)) ** 2
+
+        acc = (P[2:] - 2 * P[1:-1] + P[:-2]) / dt ** 2  # m/s^2
+        l_smooth = ((acc / 150.0) ** 2).mean()
+        # pelvis depth drifts are the least observable: smooth them more
+        pz = pel_z
+        l_pz = ((((pz[2:] - 2 * pz[1:-1] + pz[:-2]) / dt ** 2) / 20.0) ** 2).mean()
+        l_dscale = (log_dscale ** 2).sum() / 0.3 ** 2
+
+        loss = l_reproj + w_depth * l_depth + 2.0 * l_bone + l_sym + 0.2 * l_prior + l_scale + 0.5 * l_smooth + 0.5 * l_pz + l_dscale
+        loss.backward()
+        opt.step()
+        sched.step()
+        if progress and it % 100 == 0:
+            progress(it, iters)
+        if it % 500 == 0:
+            log.info("it %d loss %.3f reproj %.3f depth %.3f bone %.3f smooth %.3f", it, loss.item(), l_reproj.item(),
+                     l_depth.item(), l_bone.item(), l_smooth.item())
+
+    Pc = P.detach().cpu().numpy().astype(np.float64)
+    Lf = torch.exp(logL).detach().cpu().numpy()
+    Z = Pc[..., 2]
+    u = f * Pc[..., 0] / Z + cx
+    v = f * Pc[..., 1] / Z + cy
+    err = np.sqrt((u - kp[..., 0]) ** 2 + (v - kp[..., 1]) ** 2)
+    good = (w2d > 0.5)
+    reproj = float(np.median(err[good])) if good.any() else float("nan")
+
+    # raw bone variability: unconstrained init P0 bone lengths
+    raw = np.array([np.linalg.norm(P0[valid][:, a] - P0[valid][:, b], axis=-1) for a, b in S.BONE_PAIRS])
+    raw_cv = float(np.median(raw.std(1) / np.maximum(raw.mean(1), 1e-6)))
+
+    R, origin, pitch = world_frame(Pc, valid)
+    Pw = (Pc - origin) @ R.T
+    return Fit3D(
+        joints_world=Pw, joints_cam=Pc, kp2d=kp, score=sc, valid=valid,
+        bone_lengths={n: float(Lf[i]) for i, (n, _, _) in enumerate(S.BONES)},
+        R_world=R, origin_cam=origin, focal_px=f, pitch_deg=pitch, reproj_px=reproj,
+        raw_bone_cv=raw_cv, depth_scale=float(np.exp(log_dscale.item())),
+    )
+
+
+# ---------------------------------------------------------------- world frame
+
+def _fit_plane(pts: np.ndarray, iters: int = 300, thr: float = 0.03, rng=None) -> tuple[np.ndarray, float]:
+    rng = rng or np.random.default_rng(0)
+    best, best_in = None, -1
+    for _ in range(iters):
+        s = pts[rng.choice(len(pts), 3, replace=False)]
+        n = np.cross(s[1] - s[0], s[2] - s[0])
+        nn = np.linalg.norm(n)
+        if nn < 1e-9:
+            continue
+        n /= nn
+        d = -n @ s[0]
+        inl = np.abs(pts @ n + d) < thr
+        if inl.sum() > best_in:
+            best_in, best = inl.sum(), inl
+    q = pts[best]
+    c = q.mean(0)
+    _, _, vt = np.linalg.svd(q - c)
+    n = vt[-1]
+    return n, -n @ c
+
+
+def world_frame(Pc: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+    """Rotation and origin taking camera coords (x right, y down, z forward) to the world frame."""
+    feet = [S.IDX[n] for n in ("l_heel", "r_heel", "l_bigtoe", "r_bigtoe")]
+    pts = Pc[valid][:, feet].reshape(-1, 3)
+    # planted feet: keep points that are among the lowest (largest camera y) per frame
+    cam_down = np.array([0.0, 1.0, 0.0])
+    up = -cam_down
+    try:
+        # only frames where a foot point is slow (planted)
+        vel = np.linalg.norm(np.diff(Pc[:, feet], axis=0), axis=-1)
+        vel = np.concatenate([vel[:1], vel])[valid].reshape(-1)
+        planted = pts[vel < np.percentile(vel, 40)]
+        if len(planted) > 50:
+            n, _ = _fit_plane(planted)
+            if n @ cam_down > 0:
+                n = -n
+            # trust it only if it is within 35 deg of camera-up (phone roughly level)
+            if np.degrees(np.arccos(np.clip(n @ up, -1, 1))) < 35:
+                up = n
+    except Exception as e:  # pragma: no cover
+        log.warning("floor fit failed: %s", e)
+
+    lh, rh = Pc[valid][:, S.IDX["l_hip"]], Pc[valid][:, S.IDX["r_hip"]]
+    ls, rs = Pc[valid][:, S.IDX["l_shoulder"]], Pc[valid][:, S.IDX["r_shoulder"]]
+    left = ((lh - rh) + (ls - rs)).mean(0)
+    left -= (left @ up) * up
+    left /= np.linalg.norm(left)
+    fwd = np.cross(left, up)
+    R = np.stack([left, up, fwd])  # rows: world x (left), y (up), z (facing)
+
+    # origin: floor point under the mean pelvis
+    pel = 0.5 * (lh + rh)
+    foot_h = (Pc[valid][:, feet] @ up)
+    floor_h = np.percentile(foot_h, 5)
+    pel_mean = pel.mean(0)
+    origin = pel_mean - ((pel_mean @ up) - floor_h) * up
+    pitch = float(np.degrees(np.arcsin(np.clip(-(up @ np.array([0, 0, 1.0])), -1, 1))))
+    return R, origin, pitch

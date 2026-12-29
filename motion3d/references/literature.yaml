@@ -1,0 +1,1082 @@
+# Table tennis stroke biomechanics: published reference values.
+# Read LITERATURE.md before using these values (measurement methods, sign conventions,
+# what "level" means in each study, and caveats).
+#
+# Every number was read from the cited source (full text or abstract) on 2026-12-29.
+# Nothing is interpolated or estimated. Where a value is only known via another
+# paper, `notes` says so.
+#
+# Fields:
+#   id, stroke, level, quantity, unit, mean, sd, range, n, method, source, url, notes
+# Optional extra fields used here:
+#   level_label : the label the original authors used for the group
+#   event       : the instant the value refers to (e.g. impact, backswing_end, peak)
+#   condition   : incoming ball / task condition
+#   stat        : "mean_sd" (default) or "median_iqr" (then mean=median, range=[Q1,Q3])
+#
+# stroke enum: forehand_topspin | backhand_topspin | forehand_drive | backhand_drive
+# level enum:  elite | sub_elite | advanced | amateur | beginner | mixed
+
+# ---------------------------------------------------------------------------
+# 1. Racket speed at / near impact
+# ---------------------------------------------------------------------------
+
+- id: fh_topspin_racket_speed_advanced_vs_light_backspin_iino2009
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced (male collegiate; Division I / national level per He et al. 2022 review)"
+  quantity: racket_speed_at_impact
+  unit: m/s
+  mean: 19.4
+  sd: 1.0
+  range: null
+  n: 9
+  event: impact
+  condition: "vs light backspin, maximal effort"
+  method: "5 high-speed video cameras, 200 fps, 3D DLT"
+  source: "Iino Y, Kojima T (2008). Kinematics of table tennis topspin forehands: effects of performance level and ball spin. ISBS Conference 2008, Seoul, p.694 (Table 1). Full paper: J Sports Sci 2009;27(12):1311-21. doi:10.1080/02640410903264458"
+  url: "https://ojs.ub.uni-konstanz.de/cpa/article/view/1984"
+  notes: "Racket speed (racket point, not hand). Value from the ISBS 2008 abstract table; the 2009 J Sports Sci paper uses the same 9+8 sample. Group difference in impact speed NOT significant (P=0.111)."
+
+- id: fh_topspin_racket_speed_advanced_vs_heavy_backspin_iino2009
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced (male collegiate)"
+  quantity: racket_speed_at_impact
+  unit: m/s
+  mean: 19.6
+  sd: 1.1
+  range: null
+  n: 9
+  event: impact
+  condition: "vs heavy backspin, maximal effort"
+  method: "5 high-speed video cameras, 200 fps"
+  source: "Iino Y, Kojima T (2008/2009), as above"
+  url: "https://ojs.ub.uni-konstanz.de/cpa/article/view/1984/1852"
+  notes: "Also quoted as 19.6 ± 1.1 m/s by Malagoli Lanzoni et al. 2021."
+
+- id: fh_topspin_racket_speed_intermediate_vs_light_backspin_iino2009
+  stroke: forehand_topspin
+  level: sub_elite
+  level_label: "intermediate (male collegiate; Division III per He et al. 2022 review)"
+  quantity: racket_speed_at_impact
+  unit: m/s
+  mean: 17.9
+  sd: 2.4
+  range: null
+  n: 8
+  event: impact
+  condition: "vs light backspin, maximal effort"
+  method: "5 high-speed video cameras, 200 fps"
+  source: "Iino Y, Kojima T (2008/2009), as above"
+  url: "https://ojs.ub.uni-konstanz.de/cpa/article/view/1984/1852"
+  notes: "Not significantly different from advanced (P=0.111)."
+
+- id: fh_topspin_racket_speed_intermediate_vs_heavy_backspin_iino2009
+  stroke: forehand_topspin
+  level: sub_elite
+  level_label: "intermediate (male collegiate)"
+  quantity: racket_speed_at_impact
+  unit: m/s
+  mean: 18.4
+  sd: 2.1
+  range: null
+  n: 8
+  event: impact
+  condition: "vs heavy backspin, maximal effort"
+  method: "5 high-speed video cameras, 200 fps"
+  source: "Iino Y, Kojima T (2008/2009), as above"
+  url: "https://ojs.ub.uni-konstanz.de/cpa/article/view/1984/1852"
+  notes: ""
+
+- id: fh_topspin_peak_racket_speed_advanced_vs_topspin_xia2020
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced male, Chinese national level I or II, shakehand grip"
+  quantity: racket_speed_peak
+  unit: m/s
+  mean: 18.62
+  sd: 1.51
+  range: null
+  n: 18
+  event: peak_racket_velocity (used as impact proxy)
+  condition: "vs topspin ball from serving machine"
+  method: "10-camera Vicon T40, 100 Hz; 3 racket markers"
+  source: "Xia R, Dai B, Fu W, Gu N, Wu Y (2020). Kinematic Comparisons of the Shakehand and Penhold Grips in Table Tennis Forehand and Backhand Strokes when Returning Topspin and Backspin Balls. J Sports Sci Med 19(4):637-644. PMCID PMC7675628"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Penhold (n=9): 18.15 ± 1.33. Peak racket velocity was taken as impact time (not measured directly). 100 Hz likely underestimates true peak slightly."
+
+- id: fh_topspin_peak_racket_speed_advanced_vs_backspin_xia2020
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced male, Chinese national level I or II, shakehand grip"
+  quantity: racket_speed_peak
+  unit: m/s
+  mean: 18.76
+  sd: 1.52
+  range: null
+  n: 18
+  event: peak_racket_velocity
+  condition: "vs backspin ball"
+  method: "10-camera Vicon T40, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Penhold (n=9): 18.37 ± 1.89."
+
+- id: bh_topspin_peak_racket_speed_advanced_vs_topspin_xia2020
+  stroke: backhand_topspin
+  level: advanced
+  level_label: "advanced male, Chinese national level I or II, shakehand grip"
+  quantity: racket_speed_peak
+  unit: m/s
+  mean: 17.04
+  sd: 1.37
+  range: null
+  n: 18
+  event: peak_racket_velocity
+  condition: "vs topspin ball"
+  method: "10-camera Vicon T40, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Penhold (n=9): 14.55 ± 1.18 (significantly lower, p<0.001). Paper says one shakehand player was excluded from backhand analysis but table still states n=18."
+
+- id: bh_topspin_peak_racket_speed_advanced_vs_backspin_xia2020
+  stroke: backhand_topspin
+  level: advanced
+  level_label: "advanced male, Chinese national level I or II, shakehand grip"
+  quantity: racket_speed_peak
+  unit: m/s
+  mean: 17.86
+  sd: 1.36
+  range: null
+  n: 18
+  event: peak_racket_velocity
+  condition: "vs backspin ball"
+  method: "10-camera Vicon T40, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Penhold (n=9): 15.36 ± 1.09."
+
+- id: fh_topspin_racket_speed_elite_junior_female_vs_backspin_bankosz2018
+  stroke: forehand_topspin
+  level: elite
+  level_label: "elite female juniors, top-16 in Poland"
+  quantity: racket_speed_at_impact
+  unit: m/s
+  mean: 14.53
+  sd: 1.04
+  range: null
+  n: 10
+  event: impact (acoustic sensor)
+  condition: "FH2: vs backspin ball"
+  method: "BTS Smart-E, 6 IR cameras 120 Hz, 34 markers; racket tip marker; piezo contact sensor"
+  source: "Bańkosz Z, Winiarski S (2018). Correlations between Angular Velocities in Selected Joints and Velocity of Table Tennis Racket during Topspin Forehand and Backhand. J Sports Sci Med 17(2):330-338. PMCID PMC5950751"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751"
+  notes: "Female juniors (16.0 ± 2.5 y). Other conditions: FH1 (no-spin ball) 13.03 ± 1.19; FH3 ('heavy' topspin, near-max) 14.55 ± 1.46. Peak racket speed (VRmax) ~0.1 m/s above contact value."
+
+- id: bh_topspin_racket_speed_elite_junior_female_vs_backspin_bankosz2018
+  stroke: backhand_topspin
+  level: elite
+  level_label: "elite female juniors, top-16 in Poland"
+  quantity: racket_speed_at_impact
+  unit: m/s
+  mean: 13.02
+  sd: 1.42
+  range: null
+  n: 10
+  event: impact
+  condition: "BH2: vs backspin ball"
+  method: "BTS Smart-E, 120 Hz"
+  source: "Bańkosz & Winiarski (2018), J Sports Sci Med 17:330-338"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751"
+  notes: "BH1 (no-spin) 11.63 ± 1.99; BH3 (heavy) 12.64 ± 2.27. Backhand VRmax 12.55-14.09 m/s, i.e. peak occurs slightly before contact for backhand (VRmax > VRcont by ~1 m/s)."
+
+- id: fh_topspin_racket_speed_national_crosscourt_malagoli2021
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "national level male, top-200 Italian ranking"
+  quantity: racket_speed_peak
+  unit: m/s
+  mean: 13.94
+  sd: 0.67
+  range: null
+  n: 10
+  event: max racket velocity (taken as impact)
+  condition: "cross-court, ball robot (Joola, speed 7)"
+  method: "BTS SMART-DX 7000, 8 cameras, 500 Hz (abstract says 550); racket centre = centroid of 5 edge markers"
+  source: "Malagoli Lanzoni I, Bartolomei S, Di Michele R, Gu Y, Baker JS, Fantozzi S, Cortesi M (2021). Kinematic Analysis of the Racket Position during the Table Tennis Top Spin Forehand Stroke. Applied Sciences 11(11):5178. doi:10.3390/app11115178"
+  url: "https://www.mdpi.com/2076-3417/11/11/5178"
+  notes: "Long-line: 13.79 ± 0.58. Racket CENTRE speed (lower than racket-tip speed in other studies). Height of racket at max velocity 1.08 ± 0.05 m."
+
+- id: fh_topspin_racket_speed_national_vs_topspin_mao2023
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "male college players, national level-1"
+  quantity: racket_speed_at_impact
+  unit: m/s
+  mean: 13.67
+  sd: 0.90
+  range: null
+  n: 8
+  event: impact (max racket velocity)
+  condition: "vs topspin, down-the-line"
+  method: "10-camera Qualisys Oqus700+, 200 Hz; 5-marker racket model; 2 Kistler plates"
+  source: "Mao C, Liu T, Li X, Lu Z, Li Z, Xing K, Chen L, Sun Y (2023). A Comparative Biomechanical Analysis of Topspin Forehand against Topspin and Backspin in Table Tennis. Applied Sciences 13(14):8119. doi:10.3390/app13148119"
+  url: "https://www.mdpi.com/2076-3417/13/14/8119"
+  notes: "Vs backspin: 14.83 ± 1.55 m/s (vertical component 11.70 vs 7.62 m/s against topspin). Table 1 footnote swaps AT/AB labels; body-text definitions used."
+
+- id: fh_topspin_racket_speed_vs_backspin_mao2023
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "male college players, national level-1"
+  quantity: racket_speed_at_impact
+  unit: m/s
+  mean: 14.83
+  sd: 1.55
+  range: null
+  n: 8
+  event: impact
+  condition: "vs backspin, down-the-line"
+  method: "10-camera Qualisys, 200 Hz"
+  source: "Mao et al. (2023), Applied Sciences 13:8119"
+  url: "https://www.mdpi.com/2076-3417/13/14/8119"
+  notes: "Forward-swing racket path length 1.54 ± 0.29 m (vs topspin 1.36 ± 0.31 m)."
+
+- id: fh_topspin_hand_racket_speed_elite_bankosz2026
+  stroke: forehand_topspin
+  level: elite
+  level_label: "Polish Superliga, national ranking 1-10"
+  quantity: racket_hand_speed_peak_forward_swing
+  unit: m/s
+  mean: 15.833
+  sd: 1.490
+  range: null
+  n: 6
+  event: "peak in forward swing up to contact (Frw1)"
+  condition: "cross-court topspin forehand vs robot"
+  method: "Noraxon myoMOTION IMU, 16 sensors, 100 Hz; velocity derived from IMU on racket hand"
+  source: "Bańkosz Z, Jin P, Węgrzyn A, Węgrzyn K, Winiarski S (2026). Biomechanical Determinants of Racket Velocity: The Role of Plantar Pressure During the Table Tennis Topspin Forehand. Applied Sciences 16(11):5345. doi:10.3390/app16115345"
+  url: "https://www.mdpi.com/2076-3417/16/11/5345"
+  notes: "IMU-derived 'racket velocity' (racket-hand), not optical racket marker. Abstract reports 15.6 m/s, Table 1 15.833. Significantly higher than sub-elite (p<=0.001, d=1.01). Statistic is over strokes (15 per player), so SD is stroke-level."
+
+- id: fh_topspin_hand_racket_speed_subelite_bankosz2026
+  stroke: forehand_topspin
+  level: sub_elite
+  level_label: "Polish First Division, national ranking 11-64"
+  quantity: racket_hand_speed_peak_forward_swing
+  unit: m/s
+  mean: 13.678
+  sd: 2.494
+  range: null
+  n: 8
+  event: "peak in forward swing up to contact (Frw1)"
+  condition: "cross-court topspin forehand vs robot"
+  method: "Noraxon myoMOTION IMU, 100 Hz"
+  source: "Bańkosz et al. (2026), Applied Sciences 16:5345"
+  url: "https://www.mdpi.com/2076-3417/16/11/5345"
+  notes: "Abstract reports 13.8 m/s. Note larger SD in sub-elite (less consistent)."
+
+- id: fh_topspin_hand_linear_speed_in_combination_bankosz2025
+  stroke: forehand_topspin
+  level: elite
+  level_label: "advanced male, Polish national team"
+  quantity: hand_linear_speed_peak
+  unit: m/s
+  stat: median_iqr
+  mean: 5.5
+  sd: null
+  range: [4.4, 6.2]
+  n: 8
+  event: peak
+  condition: "forehand topspin from forehand corner within a 3-stroke combination (robot)"
+  method: "Noraxon MR3 myoMOTION IMU, up to 100 Hz"
+  source: "Bańkosz Z, Winiarski S (2025). Kinematics of Topspin Stroke Combinations in Table Tennis and its Inter-Individual Variability. J Sports Sci Med 24(2):311-325. doi:10.52082/jssm.2025.311"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC12131138/"
+  notes: "Median (Q1-Q3). Forehand after pivot: 5.4 (4.5-6.0). IMU-model hand velocity is much lower than racket speeds in optical studies (13-19 m/s); do NOT compare directly with racket speed. Treat as IMU-specific."
+
+- id: bh_topspin_hand_linear_speed_in_combination_bankosz2025
+  stroke: backhand_topspin
+  level: elite
+  level_label: "advanced male, Polish national team"
+  quantity: hand_linear_speed_peak
+  unit: m/s
+  stat: median_iqr
+  mean: 7.6
+  sd: null
+  range: [6.3, 9.7]
+  n: 8
+  event: peak
+  condition: "backhand topspin, first stroke of a 3-stroke combination"
+  method: "Noraxon MR3 myoMOTION IMU, up to 100 Hz"
+  source: "Bańkosz & Winiarski (2025), J Sports Sci Med 24:311-325"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC12131138/"
+  notes: "Median (Q1-Q3). Text also says 7.5 m/s. IMU-specific; see note above."
+
+# ---------------------------------------------------------------------------
+# 2. Racket / hand acceleration and timing of the forward swing
+# ---------------------------------------------------------------------------
+
+- id: fh_topspin_racket_accel_max_slope_advanced_iino2009
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced (male collegiate)"
+  quantity: racket_speed_curve_max_slope
+  unit: m/s^2
+  mean: 278
+  sd: 75
+  range: null
+  n: 9
+  event: forward swing
+  condition: "vs light backspin (heavy: 283 ± 64)"
+  method: "5 high-speed video cameras, 200 fps"
+  source: "Iino & Kojima (2008/2009), ISBS 2008 Table 1"
+  url: "https://ojs.ub.uni-konstanz.de/cpa/article/view/1984/1852"
+  notes: "Max slope of racket speed-time curve (smax). Intermediate: 178 ± 46 (light), 185 ± 58 (heavy). Significant level effect (P=0.004) - the key skill discriminator in this study, more than impact speed."
+
+- id: fh_topspin_racket_accel_max_slope_intermediate_iino2009
+  stroke: forehand_topspin
+  level: sub_elite
+  level_label: "intermediate (male collegiate)"
+  quantity: racket_speed_curve_max_slope
+  unit: m/s^2
+  mean: 178
+  sd: 46
+  range: null
+  n: 8
+  event: forward swing
+  condition: "vs light backspin"
+  method: "5 high-speed video cameras, 200 fps"
+  source: "Iino & Kojima (2008/2009), ISBS 2008 Table 1"
+  url: "https://ojs.ub.uni-konstanz.de/cpa/article/view/1984/1852"
+  notes: ""
+
+- id: fh_topspin_time_to_25pct_speed_advanced_iino2009
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced (male collegiate)"
+  quantity: time_racket_reaches_25pct_impact_speed_rel_impact
+  unit: ms
+  mean: -94
+  sd: 20
+  range: null
+  n: 9
+  event: relative to impact
+  condition: "vs light backspin (heavy: -96 ± 19 ms)"
+  method: "5 high-speed video cameras, 200 fps"
+  source: "Iino & Kojima (2008/2009), ISBS 2008 Table 1 (reported in s: -0.094 ± 0.020)"
+  url: "https://ojs.ub.uni-konstanz.de/cpa/article/view/1984/1852"
+  notes: "Proxy for duration of the effective acceleration phase. Advanced players accelerate in less time (P=0.034, a trend at their alpha=0.01)."
+
+- id: fh_topspin_time_to_25pct_speed_intermediate_iino2009
+  stroke: forehand_topspin
+  level: sub_elite
+  level_label: "intermediate (male collegiate)"
+  quantity: time_racket_reaches_25pct_impact_speed_rel_impact
+  unit: ms
+  mean: -113
+  sd: 13
+  range: null
+  n: 8
+  event: relative to impact
+  condition: "vs light backspin (heavy: -115 ± 18 ms)"
+  method: "5 high-speed video cameras, 200 fps"
+  source: "Iino & Kojima (2008/2009), ISBS 2008 Table 1"
+  url: "https://ojs.ub.uni-konstanz.de/cpa/article/view/1984/1852"
+  notes: ""
+
+- id: fh_topspin_forward_swing_time_to_peak_racket_speed_xia2020
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced male, national level I/II, shakehand"
+  quantity: forward_swing_duration
+  unit: ms
+  mean: 110
+  sd: 10
+  range: null
+  n: 18
+  event: "stroke initiation (most backward racket position) -> peak racket velocity"
+  condition: "vs topspin (vs backspin: 110 ± 20 ms)"
+  method: "10-camera Vicon, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644 (reported 0.11 ± 0.01 s)"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Penhold 140 ± 40 ms (p<0.05). Resolution limited to 10 ms at 100 Hz."
+
+- id: bh_topspin_forward_swing_time_to_peak_racket_speed_xia2020
+  stroke: backhand_topspin
+  level: advanced
+  level_label: "advanced male, national level I/II, shakehand"
+  quantity: forward_swing_duration
+  unit: ms
+  mean: 130
+  sd: 20
+  range: null
+  n: 18
+  event: "stroke initiation -> peak racket velocity"
+  condition: "vs topspin (vs backspin 130 ± 30 ms)"
+  method: "10-camera Vicon, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644 (0.13 ± 0.02 s)"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Penhold 150 ± 20 ms."
+
+- id: fh_topspin_hand_accel_max_men_bankosz2020
+  stroke: forehand_topspin
+  level: elite
+  level_label: "advanced national-team players (men)"
+  quantity: hand_acceleration_max
+  unit: m/s^2
+  mean: 210.69
+  sd: 15.77
+  range: null
+  n: 6
+  event: max acceleration in forward swing
+  condition: "vs backspin"
+  method: "Noraxon myoMOTION IMU (16 sensors, up to 100 Hz) + piezo contact sensor 1500 Hz"
+  source: "Bańkosz Z, Winiarski S, Malagoli Lanzoni I (2020). Gender Differences in Kinematic Parameters of Topspin Forehand and Backhand in Table Tennis. Int J Environ Res Public Health 17(16):5742. doi:10.3390/ijerph17165742"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/"
+  notes: "Women (n=6): 164.69 ± 18.15 m/s^2 (p<0.01, d=2.71). IMU accelerometer on hand."
+
+- id: bh_topspin_hand_accel_max_men_bankosz2020
+  stroke: backhand_topspin
+  level: elite
+  level_label: "advanced national-team players (men)"
+  quantity: hand_acceleration_max
+  unit: m/s^2
+  mean: 194.79
+  sd: 19.30
+  range: null
+  n: 6
+  event: max acceleration
+  condition: "vs backspin"
+  method: "Noraxon myoMOTION IMU"
+  source: "Bańkosz et al. (2020), IJERPH 17:5742"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/"
+  notes: "Women: 173.05 ± 23.82 m/s^2."
+
+- id: fh_topspin_hand_accel_at_contact_elite_bankosz2020abb
+  stroke: forehand_topspin
+  level: elite
+  level_label: "top-10 Polish senior men (national team)"
+  quantity: hand_acceleration_at_contact
+  unit: m/s^2
+  mean: 149.2
+  sd: 8.6
+  range: [138.4, 160.1]
+  n: 7
+  event: contact
+  condition: "topspin forehand, robot, 15 strokes"
+  method: "Noraxon myoMOTION IMU (up to 100 Hz) + piezo sensor 1500 Hz"
+  source: "Bańkosz Z, Winiarski S (2020). Using Wearable Inertial Sensors to Estimate Kinematic Parameters and Variability in the Table Tennis Topspin Forehand Stroke. Applied Bionics and Biomechanics 2020:8413948. doi:10.1155/2020/8413948"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/"
+  notes: "Range = range of individual player means. Companion JSSM 2020 study (same group): 128.1 (vs topspin) and 161.2 m/s^2 (vs backspin), SD not given."
+
+# ---------------------------------------------------------------------------
+# 3. Stroke phase durations
+# ---------------------------------------------------------------------------
+
+- id: fh_topspin_phase_durations_elite_bankosz2020abb
+  stroke: forehand_topspin
+  level: elite
+  level_label: "top-10 Polish senior men"
+  quantity: backswing_duration
+  unit: ms
+  mean: 500
+  sd: 100
+  range: null
+  n: 7
+  event: "ready -> backswing end"
+  condition: "robot balls every 1.4 s"
+  method: "Noraxon myoMOTION IMU; events from hand motion + piezo contact"
+  source: "Bańkosz & Winiarski (2020), Appl Bionics Biomech 2020:8413948 (reported 0.5 ± 0.1 s)"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/"
+  notes: "Same study: hitting phase (backswing end -> contact) 0.1 ± 0.0 s; follow-through 0.2 ± 0.0 s; back-to-ready 0.4 ± 0.1 s; whole cycle 1.5 ± 0.0 s. Reported to 1 decimal only (SD 0.0 is rounding). Cycle duration imposed by robot frequency."
+
+- id: fh_topspin_hitting_phase_duration_elite_bankosz2020abb
+  stroke: forehand_topspin
+  level: elite
+  level_label: "top-10 Polish senior men"
+  quantity: forward_swing_duration
+  unit: ms
+  mean: 100
+  sd: null
+  range: null
+  n: 7
+  event: "backswing end -> contact"
+  condition: "robot"
+  method: "Noraxon myoMOTION IMU + piezo contact sensor"
+  source: "Bańkosz & Winiarski (2020), Appl Bionics Biomech 2020:8413948 (0.1 ± 0.0 s)"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/"
+  notes: "Rounded to 0.1 s; CV 46%. Consistent with Xia 2020 (110 ms) and Iino (25% speed reached ~95-115 ms before impact)."
+
+- id: fh_topspin_backswing_duration_elite_he2021
+  stroke: forehand_topspin
+  level: elite
+  level_label: "China National Level I"
+  quantity: backswing_duration
+  unit: ms
+  mean: 390
+  sd: 60
+  range: null
+  n: 5
+  event: "neutral -> backswing end"
+  condition: "maximal force, balls fed by coach"
+  method: "8-camera Vicon, 100 Hz, 16 lower-limb markers"
+  source: "He Y, Lyu X, Sun D, Baker JS, Gu Y (2021). The kinematic analysis of the lower limb during topspin forehand loop between different level table tennis athletes. PeerJ 9:e10841. doi:10.7717/peerj.10841"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7958893"
+  notes: "Medium athletes (Level II, n=5): 450 ± 50 ms (p=0.004). Forward phase here = backswing end -> END of forward swing (includes follow-through): elite 570 ± 70, medium 520 ± 60 ms; total 960 vs 970 ms (n.s.)."
+
+- id: fh_topspin_backswing_duration_medium_he2021
+  stroke: forehand_topspin
+  level: sub_elite
+  level_label: "China National Level II ('medium athletes')"
+  quantity: backswing_duration
+  unit: ms
+  mean: 450
+  sd: 50
+  range: null
+  n: 5
+  event: "neutral -> backswing end"
+  condition: "maximal force"
+  method: "8-camera Vicon, 100 Hz"
+  source: "He et al. (2021), PeerJ 9:e10841"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7958893"
+  notes: ""
+
+# ---------------------------------------------------------------------------
+# 4. Peak / impact angular velocities (deg/s)
+# ---------------------------------------------------------------------------
+
+- id: fh_topspin_pelvis_rot_peak_velocity_elite_junior_female_bankosz2018
+  stroke: forehand_topspin
+  level: elite
+  level_label: "elite female juniors (Poland top-16)"
+  quantity: pelvis_rotation_angular_velocity_peak
+  unit: deg/s
+  mean: 392.45
+  sd: 132.87
+  range: null
+  n: 10
+  event: peak in stroke
+  condition: "FH3: heavy topspin, near-maximal force"
+  method: "BTS Smart-E, 120 Hz"
+  source: "Bańkosz & Winiarski (2018), J Sports Sci Med 17:330-338, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751"
+  notes: "FH1 (no-spin ball) 320.63 ± 95.27; FH2 (vs backspin) 312.21 ± 145.29. Timing of peaks relative to contact not reported."
+
+- id: fh_topspin_trunk_rot_peak_velocity_elite_junior_female_bankosz2018
+  stroke: forehand_topspin
+  level: elite
+  level_label: "elite female juniors (Poland top-16)"
+  quantity: trunk_rotation_angular_velocity_peak
+  unit: deg/s
+  mean: 579.01
+  sd: 154.14
+  range: null
+  n: 10
+  event: peak
+  condition: "FH3: heavy topspin"
+  method: "BTS Smart-E, 120 Hz"
+  source: "Bańkosz & Winiarski (2018), J Sports Sci Med 17:330-338, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751"
+  notes: "'Shoulder girdle rotation' (line through both shoulders), used as the thorax/trunk segment. FH1 513.31 ± 97.36; FH2 520.62 ± 232.83. Peak trunk > peak pelvis is consistent with proximal-to-distal summation."
+
+- id: fh_topspin_shoulder_ir_peak_velocity_elite_junior_female_bankosz2018
+  stroke: forehand_topspin
+  level: elite
+  level_label: "elite female juniors (Poland top-16)"
+  quantity: shoulder_internal_rotation_angular_velocity_peak
+  unit: deg/s
+  mean: 461.95
+  sd: 351.75
+  range: null
+  n: 10
+  event: peak
+  condition: "FH3: heavy topspin"
+  method: "BTS Smart-E, 120 Hz"
+  source: "Bańkosz & Winiarski (2018), J Sports Sci Med 17:330-338, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751"
+  notes: "FH1 247.79 ± 136.32; FH2 437.11 ± 272.46. Same table: playing-side shoulder flexion peak 443.13 ± 94.96, elbow flex/ext peak 299.66 ± 100.95, wrist flex/ext peak 227.53 ± 99.36 (FH3). Some table entries look duplicated in the source; verify before strict use. Much lower than Xia 2020 (~1100 deg/s at impact): 120 Hz and the joint model likely matter."
+
+- id: fh_topspin_shoulder_ir_velocity_at_impact_advanced_xia2020
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced male, national level I/II, shakehand"
+  quantity: shoulder_internal_rotation_angular_velocity_at_impact
+  unit: deg/s
+  mean: 1096.6
+  sd: 237.8
+  range: null
+  n: 18
+  event: peak racket velocity (impact proxy)
+  condition: "vs topspin (vs backspin 1099.0 ± 236.3)"
+  method: "10-camera Vicon, 100 Hz; Cardan angles; central difference"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Value AT impact, not peak. Same table (shakehand, vs topspin, at impact): shoulder flexion velocity -802.5 ± 268.8 (sign = convention, i.e. ~800 deg/s forward flexion), trunk left rotation velocity 154.2 ± 169.0, elbow flexion velocity -72.15 ± 172.66 (elbow ~static at impact), forearm pronation 98.5 ± 180.7."
+
+- id: fh_topspin_shoulder_flexion_velocity_at_impact_advanced_xia2020
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced male, national level I/II, shakehand"
+  quantity: shoulder_flexion_angular_velocity_at_impact
+  unit: deg/s
+  mean: 802.5
+  sd: 268.8
+  range: null
+  n: 18
+  event: impact proxy
+  condition: "vs topspin"
+  method: "10-camera Vicon, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Sign flipped to positive magnitude (paper reports -802.5; negative = flexion in their convention). Penhold -953.6 ± 281.8."
+
+- id: fh_topspin_trunk_rot_velocity_at_impact_advanced_xia2020
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced male, national level I/II, shakehand"
+  quantity: trunk_rotation_angular_velocity_at_impact
+  unit: deg/s
+  mean: 154.2
+  sd: 169.0
+  range: null
+  n: 18
+  event: impact proxy
+  condition: "vs topspin (vs backspin 97.1 ± 193.5)"
+  method: "10-camera Vicon, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Trunk is decelerating by impact (cf. peak trunk ~520-580 deg/s in Bańkosz 2018) — consistent with proximal-to-distal sequencing where proximal segments peak before impact. Huge SD."
+
+- id: bh_topspin_elbow_extension_velocity_at_impact_advanced_xia2020
+  stroke: backhand_topspin
+  level: advanced
+  level_label: "advanced male, national level I/II, shakehand"
+  quantity: elbow_extension_angular_velocity_at_impact
+  unit: deg/s
+  mean: 558.64
+  sd: 140.19
+  range: null
+  n: 18
+  event: impact proxy
+  condition: "vs topspin (vs backspin 419.42 ± 176.97)"
+  method: "10-camera Vicon, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644, Table 3"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Same table (shakehand vs topspin, at impact): shoulder external rotation velocity -726.02 ± 202.98; racket (wrist) extension velocity 1252.6 ± 380.1; forearm supination -422.60 ± 335.01; trunk rotation -101.6 ± 98.04."
+
+- id: bh_topspin_wrist_extension_velocity_at_impact_advanced_xia2020
+  stroke: backhand_topspin
+  level: advanced
+  level_label: "advanced male, national level I/II, shakehand"
+  quantity: wrist_extension_angular_velocity_at_impact
+  unit: deg/s
+  mean: 1252.6
+  sd: 380.1
+  range: null
+  n: 18
+  event: impact proxy
+  condition: "vs topspin (vs backspin 1347.1 ± 447.5)"
+  method: "10-camera Vicon, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644, Table 3"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Reported as 'racket extension' (racket relative to forearm => wrist dorsiflexion plus grip motion)."
+
+- id: bh_topspin_shoulder_ir_peak_velocity_elite_junior_female_bankosz2018
+  stroke: backhand_topspin
+  level: elite
+  level_label: "elite female juniors (Poland top-16)"
+  quantity: shoulder_internal_rotation_angular_velocity_peak
+  unit: deg/s
+  mean: 955.02
+  sd: 182.66
+  range: null
+  n: 10
+  event: peak
+  condition: "BH2: vs backspin"
+  method: "BTS Smart-E, 120 Hz"
+  source: "Bańkosz & Winiarski (2018), J Sports Sci Med 17:330-338, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751"
+  notes: "As labelled in the source ('internal rotation'); in a backhand the shoulder mainly externally rotates, so check sign convention. BH1 778.69 ± 255.99; BH3 878.27 ± 305.78. At contact: BH2 745.04 ± 190.53."
+
+- id: bh_topspin_elbow_extension_velocity_at_impact_elite_female_xing2022
+  stroke: backhand_topspin
+  level: elite
+  level_label: "female national level-I"
+  quantity: elbow_extension_angular_velocity_at_impact
+  unit: deg/s
+  mean: 514.86
+  sd: 157.86
+  range: null
+  n: 8
+  event: impact
+  condition: "cross-court (down-the-line 626.08 ± 186.90)"
+  method: "10-camera Qualisys Oqus700+, 200 Hz; Visual3D"
+  source: "Xing K, Hang L, Lu Z, Mao C, Kang D, Yang C, Sun Y (2022). Biomechanical Comparison between Down-the-Line and Cross-Court Topspin Backhand in Competitive Table Tennis. Int J Environ Res Public Health 19(9):5146. doi:10.3390/ijerph19095146"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9102447"
+  notes: "Reported as -514.86 (negative = extension). Wrist extension velocity at impact -625.59 ± 348.30 (CC); thorax-pelvis internal rotation velocity 41.16 ± 52.27 (CC) / 88.45 ± 67.49 (DL)."
+
+- id: fh_topspin_peak_shoulder_flexion_velocity_combination_bankosz2025
+  stroke: forehand_topspin
+  level: elite
+  level_label: "advanced male, Polish national team"
+  quantity: shoulder_flexion_angular_velocity_peak
+  unit: deg/s
+  stat: median_iqr
+  mean: 793.1
+  sd: null
+  range: [626.7, 1278.9]
+  n: 8
+  event: peak
+  condition: "forehand topspin from forehand corner in 3-stroke combination"
+  method: "Noraxon MR3 myoMOTION IMU, up to 100 Hz"
+  source: "Bańkosz & Winiarski (2025), J Sports Sci Med 24:311-325, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC12131138/"
+  notes: "Median (Q1-Q3). Same stroke: elbow 298.9 (266.6-368.7); thoracic axial rotation 43.4 (32.0-60.4); lumbar axial 38.0 (28.8-45.6); right hip rotation 210.3 (157.1-291.3); shoulder abduction 672.2. Very low trunk axial values likely reflect IMU segment definition and short combination strokes."
+
+# ---------------------------------------------------------------------------
+# 5. Joint angles at key events
+# ---------------------------------------------------------------------------
+
+- id: fh_topspin_knee_flexion_backswing_end_elite_he2021
+  stroke: forehand_topspin
+  level: elite
+  level_label: "China National Level I"
+  quantity: knee_flexion_backswing_end
+  unit: deg
+  mean: 41.15
+  sd: 8.83
+  range: null
+  n: 5
+  event: backswing_end
+  condition: "maximal force"
+  method: "8-camera Vicon, 100 Hz; side not explicitly stated (right/dominant leg assumed in figures)"
+  source: "He et al. (2021), PeerJ 9:e10841, Table 3"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7958893"
+  notes: "Medium (Level II): 58.80 ± 2.29 (significant). I.e., in THIS study elite flexed LESS at backswing end; hip flexion 48.31 ± 2.13 (elite) vs 66.48 ± 1.77 (medium). Contradicts Zhu 2023 and Qian 2016 direction - see LITERATURE.md."
+
+- id: fh_topspin_knee_flexion_backswing_end_medium_he2021
+  stroke: forehand_topspin
+  level: sub_elite
+  level_label: "China National Level II"
+  quantity: knee_flexion_backswing_end
+  unit: deg
+  mean: 58.80
+  sd: 2.29
+  range: null
+  n: 5
+  event: backswing_end
+  condition: "maximal force"
+  method: "8-camera Vicon, 100 Hz"
+  source: "He et al. (2021), PeerJ 9:e10841, Table 3"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7958893"
+  notes: ""
+
+- id: fh_topspin_knee_flexion_backswing_end_elite_zhu2023
+  stroke: forehand_topspin
+  level: elite
+  level_label: "NL1 (national level 1) university team"
+  quantity: knee_flexion_backswing_end
+  unit: deg
+  mean: 30.30
+  sd: 5.34
+  range: null
+  n: 10
+  event: backswing_end
+  condition: "topspin forehand loop"
+  method: "8-camera Vicon, 200 Hz, 52 markers; OpenSim gait2392 inverse kinematics"
+  source: "Zhu R, Yang X, Chong LC, Shao S, István B, Gu Y (2023). Biomechanics of Topspin Forehand Loop in Table Tennis: An Application of OpenSim Musculoskeletal Modelling. Healthcare 11(9):1216. doi:10.3390/healthcare11091216"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10177840/"
+  notes: "Reported as -30.30 (OpenSim sign). NL2 (n=10): -20.83 ± 7.78 (p=0.007), i.e. elite MORE flexed. Hip flexion at backswing end: NL1 62.94 ± 2.03 vs NL2 47.94 ± 7.64. Knee at forward end: NL1 -75.59 ± 2.38 vs NL2 -64.88 ± 4.68."
+
+- id: fh_topspin_knee_flexion_backswing_end_national_he2020
+  stroke: forehand_topspin
+  level: elite
+  level_label: "National Division I, male"
+  quantity: knee_flexion_backswing_end
+  unit: deg
+  mean: 45.4
+  sd: 10.9
+  range: null
+  n: 12
+  event: backswing_end
+  condition: "diagonal (cross-court) forehand loop, maximal effort, robot (straight: 44.8 ± 11.7)"
+  method: "8-camera Vicon, 100 Hz, 16 lower-limb markers"
+  source: "He Y, Lv X, Zhou Z, Sun D, Baker JS, Gu Y (2020). Comparing the Kinematic Characteristics of the Lower Limbs in Table Tennis: Differences between Diagonal and Straight Shots Using the Forehand Loop. J Sports Sci Med 19(3):522-528. PMCID PMC7429436"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7429436"
+  notes: "Hip flexion at backswing end 52.8 ± 9.1 (diagonal). Phase durations: backswing 0.4 ± 0.1 s, forward 0.5 ± 0.1 s (to forward end)."
+
+- id: fh_topspin_knee_flexion_backswing_men_bankosz2020
+  stroke: forehand_topspin
+  level: elite
+  level_label: "advanced national-team players (men)"
+  quantity: knee_flexion_backswing_end
+  unit: deg
+  mean: 64.16
+  sd: 13.92
+  range: null
+  n: 6
+  event: backswing (right/playing-side knee)
+  condition: "vs backspin"
+  method: "Noraxon myoMOTION IMU"
+  source: "Bańkosz et al. (2020), IJERPH 17:5742, Table 1"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/"
+  notes: "Women: 57.98 ± 11.21. Men at max-acceleration event: 67.31 ± 9.64. Ready position 39.66 ± 11.87. IMU joint angles not directly comparable to optical/OpenSim."
+
+- id: fh_topspin_knee_flexion_backswing_elite_bankosz2020abb
+  stroke: forehand_topspin
+  level: elite
+  level_label: "top-10 Polish senior men"
+  quantity: knee_flexion_backswing_end
+  unit: deg
+  mean: 51.9
+  sd: 14.3
+  range: null
+  n: 7
+  event: backswing (right knee)
+  condition: "topspin forehand vs robot"
+  method: "Noraxon myoMOTION IMU"
+  source: "Bańkosz & Winiarski (2020), Appl Bionics Biomech 2020:8413948, Table 4"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/"
+  notes: "Left knee at backswing 58.0 ± 8.9. Right knee at contact 47.6 ± 12.7."
+
+- id: bh_topspin_knee_flexion_backswing_men_bankosz2020
+  stroke: backhand_topspin
+  level: elite
+  level_label: "advanced national-team players (men)"
+  quantity: knee_flexion_backswing_end
+  unit: deg
+  mean: 74.12
+  sd: 11.27
+  range: null
+  n: 6
+  event: backswing (right knee)
+  condition: "vs backspin"
+  method: "Noraxon myoMOTION IMU"
+  source: "Bańkosz et al. (2020), IJERPH 17:5742, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/"
+  notes: "Women: 59.82 ± 7.18."
+
+- id: bh_topspin_knee_flexion_backswing_start_elite_wang2018
+  stroke: backhand_topspin
+  level: elite
+  level_label: "elite players (EPs)"
+  quantity: knee_flexion_backswing_start
+  unit: deg
+  mean: 40.24
+  sd: 6.24
+  range: null
+  n: 10
+  event: beginning of backswing (right leg)
+  condition: "cross-court backhand loop vs backspin, maximal power"
+  method: "8-camera Vicon, 200 Hz, 16 markers/leg; sEMG"
+  source: "Wang M, Fu L, Gu Y, Mei Q, Fu F, Fernandez J (2018). Comparative Study of Kinematics and Muscle Activity Between Elite and Amateur Table Tennis Players During Topspin Loop Against Backspin Movements. J Hum Kinet 64:25-33. doi:10.1515/hukin-2017-0182"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6231340"
+  notes: "Title does not say backhand, but abstract/method: crosscourt BACKHAND loop. Hip flexion at backswing start EP 34.75 ± 2.34 vs AP 25.82 ± 4.46. Demographics not reported."
+
+- id: bh_topspin_knee_flexion_backswing_start_amateur_wang2018
+  stroke: backhand_topspin
+  level: amateur
+  level_label: "amateur players (APs)"
+  quantity: knee_flexion_backswing_start
+  unit: deg
+  mean: 19.90
+  sd: 3.18
+  range: null
+  n: 10
+  event: beginning of backswing (right leg)
+  condition: "cross-court backhand loop vs backspin"
+  method: "8-camera Vicon, 200 Hz"
+  source: "Wang et al. (2018), J Hum Kinet 64:25-33"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC6231340"
+  notes: "Significantly less flexed than elite. Amateur joint-angle curves were less repeatable (CMC 0.5-0.75 vs >0.9 elite)."
+
+- id: fh_topspin_elbow_flexion_at_impact_advanced_xia2020
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced male, national level I/II, shakehand"
+  quantity: elbow_flexion_at_impact
+  unit: deg
+  mean: 59.09
+  sd: 14.74
+  range: null
+  n: 18
+  event: peak racket velocity (impact proxy)
+  condition: "vs topspin (vs backspin 59.89 ± 14.97)"
+  method: "10-camera Vicon, 100 Hz; Cardan angles"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Reported as -59.09 (sign convention). At stroke initiation 55.73 ± 15.11 - i.e. the elbow angle barely changes during the forehand forward swing."
+
+- id: fh_topspin_elbow_flexion_at_contact_elite_bankosz2020abb
+  stroke: forehand_topspin
+  level: elite
+  level_label: "top-10 Polish senior men"
+  quantity: elbow_flexion_at_impact
+  unit: deg
+  mean: 43.7
+  sd: 15.3
+  range: null
+  n: 7
+  event: contact
+  condition: "topspin forehand vs robot"
+  method: "Noraxon myoMOTION IMU"
+  source: "Bańkosz & Winiarski (2020), Appl Bionics Biomech 2020:8413948, Table 4"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/"
+  notes: "Backswing 47.6 ± 20.9; forward (end) 87.0 ± 21.5. Shoulder flexion at contact 26.4 ± 11.8 (backswing 8.7 ± 8.6, forward 90.8 ± 18.2)."
+
+- id: fh_topspin_shoulder_abduction_at_impact_advanced_xia2020
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced male, national level I/II, shakehand"
+  quantity: shoulder_abduction_at_impact
+  unit: deg
+  mean: 43.72
+  sd: 7.64
+  range: null
+  n: 18
+  event: impact proxy
+  condition: "vs topspin (vs backspin 41.16 ± 6.21)"
+  method: "10-camera Vicon, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Reported as -43.72 (negative = abduction in their convention). At initiation 22.51 ± 8.62. Shoulder flexion at impact 57.07 ± 16.81 (reported negative)."
+
+- id: bh_topspin_elbow_flexion_at_impact_elite_female_xing2022
+  stroke: backhand_topspin
+  level: elite
+  level_label: "female national level-I"
+  quantity: elbow_flexion_at_impact
+  unit: deg
+  mean: 75.25
+  sd: 15.21
+  range: null
+  n: 8
+  event: impact
+  condition: "cross-court (down-the-line 77.96 ± 12.88)"
+  method: "10-camera Qualisys, 200 Hz; Visual3D"
+  source: "Xing et al. (2022), IJERPH 19:5146, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9102447"
+  notes: "At lowest CoG (end of backswing): 102.55 ± 12.63 (CC). Shoulder abduction at impact -49.03 ± 6.64."
+
+- id: bh_topspin_elbow_flexion_at_impact_advanced_xia2020
+  stroke: backhand_topspin
+  level: advanced
+  level_label: "advanced male, national level I/II, shakehand"
+  quantity: elbow_flexion_at_impact
+  unit: deg
+  mean: 55.43
+  sd: 9.39
+  range: null
+  n: 18
+  event: impact proxy
+  condition: "vs topspin (vs backspin 55.52 ± 9.80)"
+  method: "10-camera Vicon, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644, Table 3"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "At initiation 83.23 ± 5.73 => ~28 deg of elbow extension during the backhand forward swing (contrast with forehand, where elbow angle is ~constant)."
+
+- id: bh_topspin_thorax_pelvis_rotation_at_impact_elite_female_xing2022
+  stroke: backhand_topspin
+  level: elite
+  level_label: "female national level-I"
+  quantity: thorax_pelvis_rotation_at_impact
+  unit: deg
+  mean: 11.01
+  sd: 7.93
+  range: null
+  n: 8
+  event: impact
+  condition: "cross-court (down-the-line 13.58 ± 8.54)"
+  method: "10-camera Qualisys, 200 Hz; Visual3D thorax-relative-to-pelvis angle"
+  source: "Xing et al. (2022), IJERPH 19:5146, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9102447"
+  notes: "Closest available quantity to an X-factor (thorax-pelvis separation). At lowest CoG (backswing end): 5.11 ± 6.51 (CC) - small separation in the backhand."
+
+- id: fh_topspin_trunk_rotation_at_initiation_advanced_xia2020
+  stroke: forehand_topspin
+  level: advanced
+  level_label: "advanced male, national level I/II, shakehand"
+  quantity: trunk_rotation_backswing_end
+  unit: deg
+  mean: 19.86
+  sd: 11.76
+  range: null
+  n: 18
+  event: "stroke initiation (most backward racket position)"
+  condition: "vs topspin (vs backspin 16.35 ± 12.41)"
+  method: "10-camera Vicon, 100 Hz"
+  source: "Xia et al. (2020), J Sports Sci Med 19:637-644, Table 2"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+  notes: "Trunk right rotation (reported -19.86); at impact -5.99 ± 7.15 => ~14 deg of trunk rotation during forward swing. Reference frame (global vs relative to pelvis) not explicit in text."
+
+- id: fh_topspin_pelvis_axial_rotation_rom_crosscourt_he2023
+  stroke: forehand_topspin
+  level: elite
+  level_label: "national-one level male"
+  quantity: pelvis_axial_rotation_range
+  unit: deg
+  mean: 75.96
+  sd: 5.64
+  range: null
+  n: 16
+  event: whole stroke
+  condition: "cross-court (long-line 53.26 ± 4.65)"
+  method: "8-camera Vicon 200 Hz + Kistler 1000 Hz; OpenSim gait2392"
+  source: "He Y, Liang M, Fang Y, Fekete G, Baker JS, Gu Y (2023). Lumbar and pelvis movement comparison between cross-court and long-line topspin forehand in table tennis: based on musculoskeletal model. Front Bioeng Biotechnol 11:1185177. doi:10.3389/fbioe.2023.1185177"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC10315575/"
+  notes: "Lumbar axial rotation ROM 20.10 ± 2.91 (CC) / 18.19 ± 3.07 (LL) - lumbar = trunk relative to pelvis, the nearest proxy for X-factor change. Maximum pelvis axial rotation angle -52.02 ± 3.31 (CC)."
+
+# ---------------------------------------------------------------------------
+# 6. Ground reaction force / weight transfer
+# ---------------------------------------------------------------------------
+
+- id: fh_drive_lateral_ground_impulse_elite_chen2012
+  stroke: forehand_drive
+  level: elite
+  level_label: "Taiwanese elite, male"
+  quantity: lateral_ground_reaction_impulse_rear_foot
+  unit: "N*%FFP/kg"
+  mean: 105.1
+  sd: 30.8
+  range: null
+  n: 8
+  event: "forward swing + follow-through (FFP), right foot"
+  condition: "forehand topspin drive straight vs topspin serve (cross: 108.2 ± 32.8)"
+  method: "10 Vicon MX13+ 250 Hz; Kistler plates 1000 Hz; GRF rotated to CoM path of progression"
+  source: "Chen YY, Hsueh YC, Tsai CL (2012). Switching the horizontal GRF to the path of progression in the table tennis forehand drive. 30th ISBS Conference, Melbourne, pp.260-263"
+  url: "https://ojs.ub.uni-konstanz.de/cpa/article/view/5366/4935"
+  notes: "Authors call it 'forehand drive' but trials are 'forehand topspin-straight/cross'. Braking impulse 45.1 ± 33.6 and propulsive 46.7 ± 27.9; medial 17.4 ± 13.4 (same unit). Braking and lateral GRF last 45% and 60% of FFP; i.e. rear-foot pushes laterally first (drives trunk rotation), then body decelerates then accelerates."
+
+- id: fh_topspin_max_plantar_force_backswing_onestep_he2021b
+  stroke: forehand_topspin
+  level: elite
+  level_label: "national level 1 male"
+  quantity: max_plantar_force_dominant_foot_backswing
+  unit: BW
+  mean: 1.41
+  sd: 0.24
+  range: null
+  n: 12
+  event: backward phase
+  condition: "one-step footwork (chasse step: 1.27 ± 0.38)"
+  method: "Pedar insoles 100 Hz; AMTI force plate 1000 Hz for phase events"
+  source: "He Y, Sun D, Yang X, Fekete G, Baker JS, Gu Y (2021). Lower limb kinetic comparisons between the chasse step and one step footwork during stroke play in table tennis. PeerJ 9:e12481. doi:10.7717/peerj.12481"
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC8590798"
+  notes: "Forward phase: one-step 0.82 ± 0.33 BW, chasse 1.12 ± 0.23 BW. Shows load on the playing-side (rear) foot during backswing then shift off it in forward swing."
+
+- id: fh_topspin_plantar_pressure_left_backswing_elite_bankosz2026
+  stroke: forehand_topspin
+  level: elite
+  level_label: "Polish Superliga, ranking 1-10"
+  quantity: max_total_plantar_pressure_left_foot_backswing
+  unit: N/cm^2
+  mean: 101.89
+  sd: 30.23
+  range: null
+  n: 6
+  event: backswing
+  condition: "cross-court topspin forehand"
+  method: "Ultium SmartLead insoles 500 Hz (not validated vs force plate)"
+  source: "Bańkosz et al. (2026), Applied Sciences 16:5345, Table 2"
+  url: "https://www.mdpi.com/2076-3417/16/11/5345"
+  notes: "Sub-elite: 79.28 ± 24.85 (p<=0.001). Elite also higher left (non-playing) forefoot/hallux pressure in forward swing: 44.45 ± 26.85 vs 27.56 ± 15.83. Left total pressure in Frw1 correlated with racket velocity (r=0.511)."
