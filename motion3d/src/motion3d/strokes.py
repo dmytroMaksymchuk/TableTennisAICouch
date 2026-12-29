@@ -61,7 +61,8 @@ def _argmin_in(x: np.ndarray, a: int, b: int) -> int:
 
 
 def find_strokes(hand_speed: np.ndarray, fps: float, valid: np.ndarray, min_peak: float | None = None,
-                 hand_vel: np.ndarray | None = None, min_forward: float = 0.2) -> list[dict]:
+                 hand_vel: np.ndarray | None = None, min_forward: float = 0.2,
+                 hand_pos: np.ndarray | None = None) -> list[dict]:
     """hand_vel (F x 3, world frame): if given, a peak only counts as a stroke when the hand moves along
     the clip's dominant swing direction at the peak. That direction is the speed-weighted mean of the hand's
     direction at all candidate peaks: strokes are faster than the recovery movements that go the other way,
@@ -78,6 +79,10 @@ def find_strokes(hand_speed: np.ndarray, fps: float, valid: np.ndarray, min_peak
         d = (u * (sp[peaks] ** 2)[:, None]).sum(0)
         d /= np.linalg.norm(d) + 1e-9
         peaks = peaks[u @ d >= min_forward]
+    else:
+        d = None
+    if hand_pos is not None and d is not None:
+        return _events_from_position(sp, hand_pos @ d, peaks, fps, valid)
     out = []
     prev_end = 0
     for p in peaks:
@@ -90,6 +95,33 @@ def find_strokes(hand_speed: np.ndarray, fps: float, valid: np.ndarray, min_peak
             start = max(prev_end, bs_end - int(0.3 * fps))
         out.append({"start": int(start), "backswing_end": int(bs_end), "contact": int(p), "end": int(end)})
         prev_end = int(p)
+    return out
+
+
+def _events_from_position(sp: np.ndarray, x: np.ndarray, peaks: np.ndarray, fps: float, valid: np.ndarray) -> list[dict]:
+    """Phase events from the hand's position along the swing direction (x), which is steadier than
+    speed minima and matches how lab studies define them:
+    backswing_end = hand furthest back before contact; end = hand furthest forward after contact
+    (follow-through done). start stays the slowest moment before backswing_end: in continuous rallies the
+    "furthest forward" point before the backswing is the previous follow-through, which made backswing
+    times long and noisy (tested on IMG_6730/6731)."""
+    from scipy.ndimage import uniform_filter1d
+    xs = uniform_filter1d(x, size=max(1, int(0.05 * fps)))
+    out = []
+    prev_c = 0
+    for k, p in enumerate(peaks):
+        nxt = peaks[k + 1] if k + 1 < len(peaks) else len(xs)
+        a = max(prev_c + int(0.1 * fps), p - int(0.7 * fps))
+        bs_end = a + int(np.argmin(xs[a:p])) if p > a else p - 1
+        start = _argmin_in(sp, max(prev_c, bs_end - int(0.8 * fps)), bs_end - int(0.05 * fps))
+        if start >= bs_end:
+            start = max(prev_c, bs_end - int(0.3 * fps))
+        b = min(nxt - int(0.1 * fps), p + int(0.7 * fps))
+        end = p + int(np.argmax(xs[p:b])) if b > p else p + 1
+        if not valid[max(start, 0):end + 1].mean() > 0.8:
+            continue
+        out.append({"start": int(start), "backswing_end": int(bs_end), "contact": int(p), "end": int(max(end, p + 1))})
+        prev_c = int(p)
     return out
 
 
@@ -159,7 +191,9 @@ def stroke_metrics(P: np.ndarray, ser: dict[str, np.ndarray], fr: dict, fps: flo
     m["t_elbow_peak"] = float((win.start + int(np.argmax(eav)) - c) * ms)
 
     knee = ser[f"knee_angle_{h}"]
-    m["knee_flexion_backswing"] = float(180 - knee[b])
+    # deepest bend within ±0.1 s of the end of the backswing: steadier than the single frame
+    kw = knee[max(0, b - int(0.1 * fps)):b + int(0.1 * fps) + 1]
+    m["knee_flexion_backswing"] = float(180 - np.min(kw)) if len(kw) else float(180 - knee[b])
     both = np.minimum(ser["knee_angle_l"][s:c + 1], ser["knee_angle_r"][s:c + 1])
     m["knee_flexion_min_backswing"] = float(180 - both.min()) if len(both) else float("nan")
 

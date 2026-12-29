@@ -38,7 +38,7 @@ def analyse_P(P_raw: np.ndarray, fps: float, valid: np.ndarray, hand: str | None
         hand = ST.detect_handedness(K.lowpass(P_raw, fps, 10), fps)
     ser, _, P = K.series(P_raw, fps, hand, cutoff_hz=cutoff_hz)
     hidx = S.IDX[("r" if hand == "right" else "l") + "_hand_mid"]
-    found = ST.find_strokes(ser["hand_speed"], fps, valid, hand_vel=K.derivative(P[:, hidx], fps))
+    found = ST.find_strokes(ser["hand_speed"], fps, valid, hand_vel=K.derivative(P[:, hidx], fps), hand_pos=P[:, hidx])
     strokes = []
     for fr in found:
         typ, conf = ST.classify(P, fr, fps, hand)

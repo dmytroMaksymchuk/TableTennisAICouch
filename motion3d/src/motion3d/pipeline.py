@@ -79,7 +79,7 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
     ser, meta, P = K.series(P_raw, fps, hand)
 
     hidx = S.IDX[("r" if hand == "right" else "l") + "_hand_mid"]
-    found = ST.find_strokes(ser["hand_speed"], fps, valid, hand_vel=K.derivative(P[:, hidx], fps))
+    found = ST.find_strokes(ser["hand_speed"], fps, valid, hand_vel=K.derivative(P[:, hidx], fps), hand_pos=P[:, hidx])
     strokes = []
     for i, fr in enumerate(found, 1):
         typ, conf = ST.classify(P, fr, fps, hand)

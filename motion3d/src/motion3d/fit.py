@@ -128,7 +128,8 @@ def _init_depth(kp: np.ndarray, sc: np.ndarray, f: float, height_m: float) -> np
 
 def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         device: str = "cuda", iters: int = 1500, progress=None, depth_source: str = "motionbert",
-        w_depth: float = 1.0) -> Fit3D:
+        w_depth: float = 3.0, learn_depth_scale: bool = False, w_smooth: float = 0.5, w_pz: float = 0.5,
+        floor: str = "blend") -> Fit3D:
     import torch
 
     F = len(track.valid)
@@ -195,7 +196,8 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
     sigma_px = 3.0
     dt = 1.0 / track.fps
 
-    opt = torch.optim.Adam([P, logL, log_dscale], lr=0.01)
+    params = [P, logL] + ([log_dscale] if learn_depth_scale else [])
+    opt = torch.optim.Adam(params, lr=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, iters, eta_min=1e-4)
     for it in range(iters):
         opt.zero_grad()
@@ -226,7 +228,7 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         l_pz = ((((pz[2:] - 2 * pz[1:-1] + pz[:-2]) / dt ** 2) / 20.0) ** 2).mean()
         l_dscale = (log_dscale ** 2).sum() / 0.3 ** 2
 
-        loss = l_reproj + w_depth * l_depth + 2.0 * l_bone + l_sym + 0.2 * l_prior + l_scale + 0.5 * l_smooth + 0.5 * l_pz + l_dscale
+        loss = l_reproj + w_depth * l_depth + 2.0 * l_bone + l_sym + 0.2 * l_prior + l_scale + w_smooth * l_smooth + w_pz * l_pz + l_dscale
         loss.backward()
         opt.step()
         sched.step()
@@ -249,7 +251,7 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
     raw = np.array([np.linalg.norm(P0[valid][:, a] - P0[valid][:, b], axis=-1) for a, b in S.BONE_PAIRS])
     raw_cv = float(np.median(raw.std(1) / np.maximum(raw.mean(1), 1e-6)))
 
-    R, origin, pitch = world_frame(Pc, valid)
+    R, origin, pitch = world_frame(Pc, valid, floor=floor)
     Pw = (Pc - origin) @ R.T
     return Fit3D(
         joints_world=Pw, joints_cam=Pc, kp2d=kp, score=sc, valid=valid,
@@ -282,14 +284,20 @@ def _fit_plane(pts: np.ndarray, iters: int = 300, thr: float = 0.03, rng=None) -
     return n, -n @ c
 
 
-def world_frame(Pc: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
-    """Rotation and origin taking camera coords (x right, y down, z forward) to the world frame."""
+def world_frame(Pc: np.ndarray, valid: np.ndarray, floor: str = "planted") -> tuple[np.ndarray, np.ndarray, float]:
+    """Rotation and origin taking camera coords (x right, y down, z forward) to the world frame.
+
+    floor="blend": halfway between the two (best on the synthetic test when the phone is roughly level).
+    floor="planted": up = normal of a plane fitted to slow-moving foot points (works for a tilted camera,
+    but depth errors tilt it by 4-15°); floor="level": assume the phone was level (up = camera up)."""
     feet = [S.IDX[n] for n in ("l_heel", "r_heel", "l_bigtoe", "r_bigtoe")]
     pts = Pc[valid][:, feet].reshape(-1, 3)
     # planted feet: keep points that are among the lowest (largest camera y) per frame
     cam_down = np.array([0.0, 1.0, 0.0])
     up = -cam_down
     try:
+        if floor == "level":
+            raise StopIteration
         # only frames where a foot point is slow (planted)
         vel = np.linalg.norm(np.diff(Pc[:, feet], axis=0), axis=-1)
         vel = np.concatenate([vel[:1], vel])[valid].reshape(-1)
@@ -300,7 +308,12 @@ def world_frame(Pc: np.ndarray, valid: np.ndarray) -> tuple[np.ndarray, np.ndarr
                 n = -n
             # trust it only if it is within 35 deg of camera-up (phone roughly level)
             if np.degrees(np.arccos(np.clip(n @ up, -1, 1))) < 35:
+                if floor == "blend":  # halfway between the feet plane and a level phone
+                    n = n + up
+                    n /= np.linalg.norm(n)
                 up = n
+    except StopIteration:
+        pass
     except Exception as e:  # pragma: no cover
         log.warning("floor fit failed: %s", e)
 
