@@ -99,6 +99,17 @@ def fill_gaps(x: np.ndarray, valid: np.ndarray, max_gap: int) -> tuple[np.ndarra
 
 # ---------------------------------------------------------------- fit
 
+# depth_source -> MotionBERT checkpoints whose relative depth is averaged ([] = RTMW3D depth only).
+# "motionbert" is the default; the others are alternatives benchmarked in eval/lifters/README.md.
+DEPTH_SOURCES = {
+    "motionbert": ["ft_h36m"],
+    "rtmw3d": [],
+    "mb_pretrain": ["pretrain"],
+    "mb_lite": ["lite_global"],
+    "mb_ens": ["ft_h36m", "pretrain"],
+    "mb_rtm_avg": ["ft_h36m"],
+}
+
 def default_focal(width: int, height: int) -> float:
     """Phone main camera, ~26 mm equivalent; video crops to ~65 deg horizontal FOV on the long side."""
     long_side = max(width, height)
@@ -129,7 +140,14 @@ def _init_depth(kp: np.ndarray, sc: np.ndarray, f: float, height_m: float) -> np
 def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         device: str = "cuda", iters: int = 1500, progress=None, depth_source: str = "motionbert",
         w_depth: float = 3.0, learn_depth_scale: bool = False, w_smooth: float = 0.5, w_pz: float = 0.5,
-        floor: str = "blend") -> Fit3D:
+        floor: str = "blend", up_cam: np.ndarray | None = None,
+        floor_plane_cam: tuple[np.ndarray, float] | None = None, w_floor: float = 0.0) -> Fit3D:
+    """up_cam / floor_plane_cam (optional, e.g. from a table calibration, eval/table/): world up as a camera-frame
+    unit vector, or the floor plane (n, d) with n . X + d = 0 in camera metres (n = up). Either replaces the
+    feet-based floor direction; floor_plane_cam also fixes the floor height (only meaningful when the metric
+    scale of the calibration and of the height prior agree). Defaults (None) keep the feet-based frame.
+    w_floor > 0 (with floor_plane_cam): extra loss pulling the lowest foot point of every frame onto that floor
+    (3 cm above it, sigma 2 cm), which makes the absolute distance observable without the height prior."""
     import torch
 
     F = len(track.valid)
@@ -164,11 +182,18 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
 
     pelvis_rel = 0.5 * (zrel[:, S.IDX["l_hip"]] + zrel[:, S.IDX["r_hip"]])
     dz = zrel - pelvis_rel[:, None]  # RTMW3D relative depth, metres (approx)
-    if depth_source == "motionbert":
+    if depth_source not in DEPTH_SOURCES:
+        raise ValueError(f"depth_source must be one of {sorted(DEPTH_SOURCES)}")
+    variants = DEPTH_SOURCES[depth_source]
+    if variants:
         from . import lifter
-        mb = lifter.lift(kp, np.where(valid[:, None], sc, 0.3), track.fps, track.width, track.height, device=device)
         unit_px = min(track.width, track.height) / 2.0
-        dz = lifter.relative_depth(mb, zrel) * unit_px * zr[:, None] / f
+        sc_in = np.where(valid[:, None], sc, 0.3)
+        dzs = [lifter.relative_depth(lifter.lift(kp, sc_in, track.fps, track.width, track.height, device=device, variant=v), zrel)
+               * unit_px * zr[:, None] / f for v in variants]
+        if depth_source == "mb_rtm_avg":  # test-time average of MotionBERT and RTMW3D relative depth
+            dzs.append(dz)
+        dz = np.mean(dzs, axis=0)
 
     Z0 = zr[:, None] + dz
     X0 = (kp[..., 0] - cx) * Z0 / f
@@ -190,6 +215,9 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
     chain = [[i for i, (n, _, _) in enumerate(S.BONES) if n in (f"l_{c}", f"r_{c}")] for c in S.STATURE_CHAIN]
     target_chain = S.STATURE_CHAIN_FRACTION * height_m
     lp_t = tt(Lp)
+    if w_floor > 0 and floor_plane_cam is not None:
+        feet_i = torch.tensor([S.IDX[n] for n in ("l_heel", "r_heel", "l_bigtoe", "r_bigtoe")], device=dev)
+        fn_t = tt(np.asarray(floor_plane_cam[0], float))
 
     # px-equivalent of 1 m at the subject: f / depth
     px_per_m = float(f / np.median(zr[valid]))
@@ -228,7 +256,12 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         l_pz = ((((pz[2:] - 2 * pz[1:-1] + pz[:-2]) / dt ** 2) / 20.0) ** 2).mean()
         l_dscale = (log_dscale ** 2).sum() / 0.3 ** 2
 
-        loss = l_reproj + w_depth * l_depth + 2.0 * l_bone + l_sym + 0.2 * l_prior + l_scale + w_smooth * l_smooth + w_pz * l_pz + l_dscale
+        l_floor = torch.zeros((), device=dev)
+        if w_floor > 0 and floor_plane_cam is not None:
+            fh = P[:, feet_i] @ fn_t + float(floor_plane_cam[1])      # height of foot points above the floor
+            r_f = (fh.min(dim=1).values - 0.03) / 0.02
+            l_floor = (torch.where(r_f.abs() < 1, 0.5 * r_f ** 2, r_f.abs() - 0.5) * valid_t).sum() / valid_t.sum().clamp(min=1)
+        loss = l_reproj + w_depth * l_depth + 2.0 * l_bone + l_sym + 0.2 * l_prior + l_scale + w_smooth * l_smooth + w_pz * l_pz + l_dscale + w_floor * l_floor
         loss.backward()
         opt.step()
         sched.step()
@@ -251,7 +284,10 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
     raw = np.array([np.linalg.norm(P0[valid][:, a] - P0[valid][:, b], axis=-1) for a, b in S.BONE_PAIRS])
     raw_cv = float(np.median(raw.std(1) / np.maximum(raw.mean(1), 1e-6)))
 
-    R, origin, pitch = world_frame(Pc, valid, floor=floor)
+    if floor_plane_cam is not None:
+        up_cam = floor_plane_cam[0]
+    R, origin, pitch = world_frame(Pc, valid, floor=floor, up=up_cam,
+                                   floor_d=None if floor_plane_cam is None else float(floor_plane_cam[1]))
     Pw = (Pc - origin) @ R.T
     return Fit3D(
         joints_world=Pw, joints_cam=Pc, kp2d=kp, score=sc, valid=valid,
@@ -284,8 +320,13 @@ def _fit_plane(pts: np.ndarray, iters: int = 300, thr: float = 0.03, rng=None) -
     return n, -n @ c
 
 
-def world_frame(Pc: np.ndarray, valid: np.ndarray, floor: str = "planted") -> tuple[np.ndarray, np.ndarray, float]:
+def world_frame(Pc: np.ndarray, valid: np.ndarray, floor: str = "planted", up: np.ndarray | None = None,
+                floor_d: float | None = None) -> tuple[np.ndarray, np.ndarray, float]:
     """Rotation and origin taking camera coords (x right, y down, z forward) to the world frame.
+
+    up (optional): known world-up unit vector in camera coords (e.g. from a table calibration); skips the
+    feet-based floor direction. floor_d (optional, with up): floor plane up . X + floor_d = 0 (camera metres);
+    replaces the feet-based floor height.
 
     floor="blend": halfway between the two (best on the synthetic test when the phone is roughly level).
     floor="planted": up = normal of a plane fitted to slow-moving foot points (works for a tilted camera,
@@ -294,9 +335,12 @@ def world_frame(Pc: np.ndarray, valid: np.ndarray, floor: str = "planted") -> tu
     pts = Pc[valid][:, feet].reshape(-1, 3)
     # planted feet: keep points that are among the lowest (largest camera y) per frame
     cam_down = np.array([0.0, 1.0, 0.0])
-    up = -cam_down
+    fixed_up = up is not None
+    up = -cam_down if up is None else np.asarray(up, float) / np.linalg.norm(up)
+    if fixed_up and up @ cam_down > 0:
+        raise ValueError("up must point up in the camera frame (negative camera y)")
     try:
-        if floor == "level":
+        if floor == "level" or fixed_up:
             raise StopIteration
         # only frames where a foot point is slow (planted)
         vel = np.linalg.norm(np.diff(Pc[:, feet], axis=0), axis=-1)
@@ -328,7 +372,7 @@ def world_frame(Pc: np.ndarray, valid: np.ndarray, floor: str = "planted") -> tu
     # origin: floor point under the mean pelvis
     pel = 0.5 * (lh + rh)
     foot_h = (Pc[valid][:, feet] @ up)
-    floor_h = np.percentile(foot_h, 5)
+    floor_h = np.percentile(foot_h, 5) if floor_d is None or not fixed_up else -float(floor_d)
     pel_mean = pel.mean(0)
     origin = pel_mean - ((pel_mean @ up) - floor_h) * up
     pitch = float(np.degrees(np.arcsin(np.clip(-(up @ np.array([0, 0, 1.0])), -1, 1))))

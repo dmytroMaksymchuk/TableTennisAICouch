@@ -1,0 +1,140 @@
+[
+ {
+  "cam_height_m": 0.85,
+  "elevation_deg": 1.2095845299244044,
+  "top_px_thickness": 11.13994368436272,
+  "detected": false,
+  "mc1px": {
+   "focal_valid_frac": 1.0,
+   "focal_err_pct_median_abs": 1.2039009319439464,
+   "focal_err_pct_p90_abs": 11.203884586295446,
+   "up_err_deg_median_known_f": 0.0927179662779091
+  },
+  "mc3px": {
+   "focal_valid_frac": 0.75,
+   "focal_err_pct_median_abs": 7.338498683208117,
+   "focal_err_pct_p90_abs": 73.29346019899452,
+   "up_err_deg_median_known_f": 0.30523492794211915
+  }
+ },
+ {
+  "cam_height_m": 1.0,
+  "elevation_deg": 3.2226353782162365,
+  "top_px_thickness": 29.624875495477227,
+  "detected": true,
+  "corner_err_px": 50.85896123598718,
+  "det_focal_px": 1375.0023903128235,
+  "det_focal_err_pct": -8.752798811716978,
+  "det_up_err_deg": 0.17466654203391516,
+  "det_cam_h_err_m": 0.00193582028983319,
+  "det_notes": [],
+  "mc1px": {
+   "focal_valid_frac": 1.0,
+   "focal_err_pct_median_abs": 0.6685336478405635,
+   "focal_err_pct_p90_abs": 1.7175372786316312,
+   "up_err_deg_median_known_f": 0.09551152581627775
+  },
+  "mc3px": {
+   "focal_valid_frac": 1.0,
+   "focal_err_pct_median_abs": 2.9223910521879892,
+   "focal_err_pct_p90_abs": 13.934512801335464,
+   "up_err_deg_median_known_f": 0.29734488453782243
+  }
+ },
+ {
+  "cam_height_m": 1.2,
+  "elevation_deg": 5.893529232065082,
+  "top_px_thickness": 53.90536889174268,
+  "detected": true,
+  "corner_err_px": 2.073386631143194,
+  "det_focal_px": 1526.5478463748864,
+  "det_focal_err_pct": 1.3039827734547815,
+  "det_up_err_deg": 0.033056659324112225,
+  "det_cam_h_err_m": 0.0025908518436343897,
+  "det_notes": [],
+  "mc1px": {
+   "focal_valid_frac": 1.0,
+   "focal_err_pct_median_abs": 0.4829809915998573,
+   "focal_err_pct_p90_abs": 1.1713830067684206,
+   "up_err_deg_median_known_f": 0.08890182572955602
+  },
+  "mc3px": {
+   "focal_valid_frac": 1.0,
+   "focal_err_pct_median_abs": 1.6413195967494631,
+   "focal_err_pct_p90_abs": 4.257343550016055,
+   "up_err_deg_median_known_f": 0.29747135104161226
+  }
+ },
+ {
+  "cam_height_m": 1.5,
+  "elevation_deg": 9.848787973953055,
+  "top_px_thickness": 88.92622634573024,
+  "detected": true,
+  "corner_err_px": 1.0187745200368568,
+  "det_focal_px": 1513.2351419036672,
+  "det_focal_err_pct": 0.420531928711787,
+  "det_up_err_deg": 0.11001000936209926,
+  "det_cam_h_err_m": -0.004474080134206027,
+  "det_notes": [],
+  "mc1px": {
+   "focal_valid_frac": 1.0,
+   "focal_err_pct_median_abs": 0.4399157690610056,
+   "focal_err_pct_p90_abs": 1.1132385276064016,
+   "up_err_deg_median_known_f": 0.09407714657201457
+  },
+  "mc3px": {
+   "focal_valid_frac": 1.0,
+   "focal_err_pct_median_abs": 1.6263624967344792,
+   "focal_err_pct_p90_abs": 3.722120841067664,
+   "up_err_deg_median_known_f": 0.3224579737167307
+  }
+ },
+ {
+  "cam_height_m": 2.0,
+  "elevation_deg": 16.220193695602784,
+  "top_px_thickness": 141.4647629143858,
+  "detected": true,
+  "corner_err_px": 0.37359186510502695,
+  "det_focal_px": 1506.3463720746583,
+  "det_focal_err_pct": -0.036617070414191044,
+  "det_up_err_deg": 0.018842974669915233,
+  "det_cam_h_err_m": -0.002120798766496179,
+  "det_notes": [],
+  "mc1px": {
+   "focal_valid_frac": 1.0,
+   "focal_err_pct_median_abs": 0.5456047758325977,
+   "focal_err_pct_p90_abs": 1.1905068626951776,
+   "up_err_deg_median_known_f": 0.11528741346297852
+  },
+  "mc3px": {
+   "focal_valid_frac": 1.0,
+   "focal_err_pct_median_abs": 1.7036494281995218,
+   "focal_err_pct_p90_abs": 4.037082134519476,
+   "up_err_deg_median_known_f": 0.32767893711744955
+  }
+ },
+ {
+  "cam_height_m": 2.5,
+  "elevation_deg": 22.205829972245397,
+  "top_px_thickness": 184.48902864454362,
+  "detected": true,
+  "corner_err_px": 2.1386029564309865,
+  "det_focal_px": 1489.8418381645731,
+  "det_focal_err_pct": -1.1318824581854514,
+  "det_up_err_deg": 0.08356554496499341,
+  "det_cam_h_err_m": -0.019644411161995556,
+  "det_notes": [],
+  "mc1px": {
+   "focal_valid_frac": 1.0,
+   "focal_err_pct_median_abs": 0.5814826817874541,
+   "focal_err_pct_p90_abs": 1.2411882963095644,
+   "up_err_deg_median_known_f": 0.12252529411185348
+  },
+  "mc3px": {
+   "focal_valid_frac": 1.0,
+   "focal_err_pct_median_abs": 1.6425714346491593,
+   "focal_err_pct_p90_abs": 3.886115697492709,
+   "up_err_deg_median_known_f": 0.4094785356744846
+  }
+ }
+]

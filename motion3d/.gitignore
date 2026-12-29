@@ -13,3 +13,8 @@ eval/out/synth/
 eval/racket/out/
 eval/ball/out/strips/
 eval/ball/out/*.png
+eval/table/out/**/*.png
+eval/table/out/**/*.jpg
+eval/table/out/*.png
+eval/table/out/*.jpg
+eval/out/lifters/real/

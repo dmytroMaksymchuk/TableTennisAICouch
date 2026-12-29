@@ -20,6 +20,15 @@ log = logging.getLogger(__name__)
 
 HF_REPO = "walterzhu/MotionBERT"
 HF_FILE = "checkpoint/pose3d/FT_MB_release_MB_ft_h36m/best_epoch.bin"
+# Checkpoints in the authors' HF repo (Apache-2.0). "ft_h36m" is the default; the others are
+# alternatives compared in eval/lifters/README.md.
+#   pretrain:    MB_release pretrained on AMASS + H36M with synthetic 2D noise and masking (no H36M fine-tune)
+#   lite_global: MB-lite fine-tuned on H36M, non-root-relative output (the authors' in-the-wild demo model)
+VARIANTS = {
+    "ft_h36m": dict(file=HF_FILE, dim_feat=512, mlp_ratio=2),
+    "pretrain": dict(file="checkpoint/pretrain/MB_release/latest_epoch.bin", dim_feat=512, mlp_ratio=2),
+    "lite_global": dict(file="checkpoint/pose3d/FT_MB_lite_MB_ft_h36m_global_lite/best_epoch.bin", dim_feat=256, mlp_ratio=4),
+}
 CLIP = 243
 H36M_FPS = 50.0
 
@@ -32,27 +41,27 @@ PARENT = {"l_ear": "nose", "r_ear": "nose", "l_bigtoe": "l_ankle", "l_heel": "l_
           "r_heel": "r_ankle", "l_hand_index": "l_wrist", "l_hand_mid": "l_wrist", "l_hand_pinky": "l_wrist",
           "r_hand_index": "r_wrist", "r_hand_mid": "r_wrist", "r_hand_pinky": "r_wrist"}
 
-_model = None
+_models: dict = {}
 
 
-def _load(device):
-    global _model
-    if _model is not None:
-        return _model
+def _load(device, variant: str = "ft_h36m"):
+    if variant in _models:
+        return _models[variant]
     import torch
     import torch.nn as nn
     from huggingface_hub import hf_hub_download
 
     from .third_party.motionbert.DSTformer import DSTformer
 
-    path = hf_hub_download(HF_REPO, HF_FILE)
-    m = DSTformer(dim_in=3, dim_out=3, dim_feat=512, dim_rep=512, depth=5, num_heads=8, mlp_ratio=2,
+    v = VARIANTS[variant]
+    path = hf_hub_download(HF_REPO, v["file"])
+    m = DSTformer(dim_in=3, dim_out=3, dim_feat=v["dim_feat"], dim_rep=512, depth=5, num_heads=8, mlp_ratio=v["mlp_ratio"],
                   norm_layer=partial(nn.LayerNorm, eps=1e-6), maxlen=243, num_joints=17)
     ck = torch.load(path, map_location="cpu", weights_only=False)
     sd = {k.replace("module.", "", 1): v for k, v in ck["model_pos"].items()}
     m.load_state_dict(sd, strict=True)
     m.eval().to(device)
-    _model = m
+    _models[variant] = m
     return m
 
 
@@ -81,13 +90,14 @@ def _flip(x: np.ndarray) -> np.ndarray:
     return y
 
 
-def lift(kp: np.ndarray, sc: np.ndarray, fps: float, width: int, height: int, device: str = "cuda") -> np.ndarray:
+def lift(kp: np.ndarray, sc: np.ndarray, fps: float, width: int, height: int, device: str = "cuda",
+         variant: str = "ft_h36m") -> np.ndarray:
     """Returns H36M-17 root-relative 3D, F x 17 x 3, in units of min(width, height)/2 pixels at the
     subject's depth (x right, y down, z away from the camera)."""
     import torch
 
     dev = device if (device == "cuda" and torch.cuda.is_available()) else "cpu"
-    model = _load(dev)
+    model = _load(dev, variant)
     x = to_h36m(kp, sc)
     s = min(width, height) / 2.0
     x[..., :2] = (x[..., :2] - np.array([width, height]) / 2.0) / s

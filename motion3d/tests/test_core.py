@@ -121,3 +121,12 @@ def test_racket_lift_geometry():
     assert np.allclose(np.linalg.norm(X - Wc, axis=1), L, atol=1e-6)
     assert np.allclose(RK.project(X[:, None], f, W, H)[:, 0], uv, atol=1e-6)
     assert np.allclose(X, true, atol=1e-6)        # forearm prior picks the far root here
+
+
+def test_depth_sources_map_to_known_lifter_checkpoints():
+    from motion3d import fit as FT
+    from motion3d import lifter
+
+    assert FT.DEPTH_SOURCES["motionbert"] == ["ft_h36m"] and FT.DEPTH_SOURCES["rtmw3d"] == []
+    for v in FT.DEPTH_SOURCES.values():
+        assert set(v) <= set(lifter.VARIANTS)

@@ -4,7 +4,9 @@ Ground truth = the 3D motion in work/6730/result.json (world frame). It is proje
 pinhole camera, 2D/depth noise is added (common.make_track), and the fake PoseTrack goes through
 fit.fit and the same analysis steps as pipeline.analyse. Each run is saved to eval/out/synth/<name>.json.
 
-usage: python eval/synth.py [grid|wrong|retime|all] [--iters N] [--only NAME]
+usage: python eval/synth.py [grid|nominal|wrong|retime|all] [--iters N] [--only NAME] [--srcs a,b] [--out DIR]
+  nominal = the 9 nominal camera placements (same as grid); --srcs picks the depth sources
+  (fit.DEPTH_SOURCES; default motionbert,rtmw3d), --out writes runs to eval/out/<DIR> instead of eval/out/synth.
 """
 
 from __future__ import annotations
@@ -28,10 +30,10 @@ W, H = 1920, 1080
 CROP = slice(360, 2340)
 
 
-def configs(which: str) -> list[dict]:
+def configs(which: str, srcs: tuple[str, ...] = ("motionbert", "rtmw3d")) -> list[dict]:
     out = []
-    if which in ("grid", "all"):
-        for src in ("motionbert", "rtmw3d"):
+    if which in ("grid", "nominal", "all"):
+        for src in srcs:
             for az in (90, 45, 0):
                 for d in (3.0, 4.5, 6.0):
                     out.append(dict(name=f"{src}_az{az}_d{d:g}", src=src, az=az, dist=d))
@@ -139,9 +141,14 @@ if __name__ == "__main__":
     ap.add_argument("--iters", type=int, default=1500)
     ap.add_argument("--only", default=None)
     ap.add_argument("--skip-done", action="store_true")
+    ap.add_argument("--srcs", default="motionbert,rtmw3d")
+    ap.add_argument("--out", default=None)
     a = ap.parse_args()
+    if a.out:
+        OUTD = C.OUT / a.out
+        OUTD.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.WARNING)
-    for cfg in configs(a.which):
+    for cfg in configs(a.which, tuple(a.srcs.split(","))):
         if a.only and a.only not in cfg["name"]:
             continue
         if a.skip_done and (OUTD / f"{cfg['name']}.json").exists():
