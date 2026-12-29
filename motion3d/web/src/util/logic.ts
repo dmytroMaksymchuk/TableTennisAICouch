@@ -88,7 +88,8 @@ export function trailRange(f: number, fps: number, strokes: Stroke[], seconds = 
 }
 
 /** Format value ± uncertainty with unit. */
-export function fmtMetric(value: number, unit: string, unc: number | null | undefined): string {
+export function fmtMetric(value: number | null | undefined, unit: string, unc: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "–";
   const digits = decimalsFor(value, unit);
   const v = value.toFixed(digits);
   const u = unc == null ? "" : ` ± ${unc.toFixed(digits)}`;

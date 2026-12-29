@@ -68,7 +68,8 @@ type Stroke = {
   id: number;                    // 1-based
   type: "forehand" | "backhand" | "unknown";
   type_confidence: number;       // 0..1
-  frames: { start: number; backswing_end: number; contact: number; end: number };  // frame indices
+  frames: { start: number; backswing_end: number; contact: number; end: number };  // frame indices; "contact" = peak hand speed
+  ball_contact_frame: number;    // fractional frame where the ball meets the racket (peak - 25 ms); "at contact" metrics use it
   metrics: Record<string, Metric>;
 };
 
@@ -104,7 +105,8 @@ l_ankle, r_ankle, l_bigtoe, l_heel, r_bigtoe, r_heel, l_hand_index, l_hand_mid, 
 `hand_speed` (m/s, playing hand middle knuckle), `hand_accel` (m/s², magnitude), `wrist_speed`, `elbow_speed`,
 `pelvis_angvel` and `trunk_angvel` (deg/s about the vertical axis), `x_factor` (deg, shoulder line vs hip line about vertical),
 `elbow_angle` (deg, playing arm, 180 = straight), `shoulder_abduction` (deg), `knee_angle_l`, `knee_angle_r` (deg, 180 = straight),
-`com_x`, `com_y`, `com_z` (m, centre of mass estimate), `com_speed` (m/s).
+`com_x`, `com_y`, `com_z` (m, centre of mass estimate), `com_speed` (m/s),
+`racket_speed` (m/s, experimental: racket head from colour tracking of the blade, only inside stroke windows, NaN elsewhere).
 
 ## Reference (`/api/references`)
 

@@ -20,6 +20,8 @@ from .kinematics import centre_of_mass, heading
 METRIC_INFO: dict[str, tuple[str, str, str]] = {
     # key: (label, unit, help)
     "peak_hand_speed": ("Peak hand speed", "m/s", "Fastest speed of the playing hand (knuckles) in the swing; racket speed is higher."),
+    "peak_racket_speed": ("Peak racket speed", "m/s", "Fastest speed of the racket head near contact, from tracking the blade in the video (experimental; shown only when the blade was seen in most frames before contact)."),
+    "racket_detected_fraction": ("Racket seen before contact", "", "Share of the 6 frames up to contact where the blade was found in the video (1 = all)."),
     "peak_hand_accel": ("Peak hand acceleration", "m/s²", "Largest acceleration of the playing hand during the forward swing."),
     "backswing_time": ("Backswing time", "s", "From the hand starting back to the hand turning forward."),
     "forward_swing_time": ("Forward swing time", "s", "From the end of the backswing to contact (peak hand speed)."),
@@ -150,6 +152,24 @@ def classify(P: np.ndarray, fr: dict, fps: float, hand: str) -> tuple[str, float
     return ("forehand" if score > 0 else "backhand"), conf
 
 
+# Ball meets racket this long before the peak hand speed (eval/ball: 16 hand-checked strokes -1.6 ± 0.4 frames,
+# 46 detector-fitted strokes -1.2 ± 0.7 frames at 60 fps). "At contact" metrics are read at peak - this.
+BALL_CONTACT_BEFORE_PEAK_S = 0.025
+
+
+def ball_contact_frame(fr: dict, fps: float) -> float:
+    """Estimated ball-contact time in (fractional) frames."""
+    return max(float(fr["contact"]) - BALL_CONTACT_BEFORE_PEAK_S * fps, float(fr["backswing_end"]))
+
+
+def _at(x: np.ndarray, t: float):
+    """Linear interpolation of x (T, ...) at fractional frame t."""
+    i = int(np.floor(t))
+    w = t - i
+    j = min(i + 1, len(x) - 1)
+    return (1 - w) * x[i] + w * x[j]
+
+
 def stroke_metrics(P: np.ndarray, ser: dict[str, np.ndarray], fr: dict, fps: float, hand: str) -> dict[str, float]:
     I = S.IDX
     h = "r" if hand == "right" else "l"
@@ -164,11 +184,14 @@ def stroke_metrics(P: np.ndarray, ser: dict[str, np.ndarray], fr: dict, fps: flo
     m["follow_through_time"] = (e - c) / fps
     hp = P[:, I[f"{h}_hand_mid"]]
     m["forward_path_length"] = float(np.linalg.norm(np.diff(hp[b:c + 1], axis=0), axis=-1).sum())
-    m["contact_height"] = float(hp[c, 1])
+    tb = ball_contact_frame(fr, fps)
+    hpb = _at(hp, tb)
     mid_hip = 0.5 * (P[:, I["l_hip"]] + P[:, I["r_hip"]])
-    m["contact_in_front"] = float(hp[c, 2] - mid_hip[c, 2])
-    m["contact_side"] = float(abs(hp[c, 0] - mid_hip[c, 0]))
-    m["elbow_angle_contact"] = float(ser["elbow_angle"][c])
+    mhb = _at(mid_hip, tb)
+    m["contact_height"] = float(hpb[1])
+    m["contact_in_front"] = float(hpb[2] - mhb[2])
+    m["contact_side"] = float(abs(hpb[0] - mhb[0]))
+    m["elbow_angle_contact"] = float(_at(ser["elbow_angle"], tb))
     m["elbow_angle_backswing"] = float(ser["elbow_angle"][b])
 
     tru = heading(P[:, I["l_shoulder"]], P[:, I["r_shoulder"]])
@@ -200,7 +223,7 @@ def stroke_metrics(P: np.ndarray, ser: dict[str, np.ndarray], fr: dict, fps: flo
     com = np.stack([ser["com_x"], ser["com_y"], ser["com_z"]], -1)
     m["com_shift_forward_swing"] = float(np.linalg.norm((com[c] - com[b])[[0, 2]]))
     m["com_drop"] = float(com[s, 1] - com[b, 1])
-    m["trunk_lean_contact"] = float(ser["trunk_lean"][c])
+    m["trunk_lean_contact"] = float(_at(ser["trunk_lean"], tb))
     return m
 
 

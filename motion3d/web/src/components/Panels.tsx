@@ -2,7 +2,7 @@ import type { Quality, Result, Stroke, Summary } from "../types";
 import { fmtMetric } from "../util/logic";
 import { typeColor } from "./Timeline";
 
-const PREFERRED = ["peak_hand_speed", "trunk_rotation", "max_x_factor", "elbow_contact", "hand_speed_contact"];
+const PREFERRED = ["peak_hand_speed", "peak_racket_speed", "trunk_rotation", "elbow_angle_contact", "max_x_factor", "elbow_contact", "hand_speed_contact"];
 
 export function keyMetrics(strokes: Stroke[], n = 3): string[] {
   const all = new Set<string>();

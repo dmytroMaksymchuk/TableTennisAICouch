@@ -1,0 +1,55 @@
+{
+ "variant": "fd3_blend",
+ "kw": {
+  "learn_depth_scale": false,
+  "w_depth": 3.0,
+  "floor": "blend"
+ },
+ "rootrel": 0.13411085562461234,
+ "depth": 0.14987369566753442,
+ "world": 0.18674953835133182,
+ "up_err": 6.360720295790589,
+ "dscale": 1.0,
+ "match": "92/92",
+ "speed_ratio": 1.0557181721738553,
+ "peak_hand_speed": [
+  0.19,
+  1.08
+ ],
+ "elbow_angle_contact": [
+  8.13,
+  16.04
+ ],
+ "trunk_rotation": [
+  0.07,
+  9.76
+ ],
+ "pelvis_rotation": [
+  -6.34,
+  8.48
+ ],
+ "contact_height": [
+  0.02,
+  0.1
+ ],
+ "knee_flexion_backswing": [
+  -7.07,
+  15.91
+ ],
+ "t_pelvis_peak": [
+  16.73,
+  24.8
+ ],
+ "t_trunk_peak": [
+  -16.73,
+  49.6
+ ],
+ "peak_trunk_angvel": [
+  11.73,
+  70.94
+ ],
+ "peak_hand_accel": [
+  40.45,
+  41.09
+ ]
+}

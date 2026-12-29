@@ -1,0 +1,53 @@
+{
+ "variant": "floor_level",
+ "kw": {
+  "floor": "level"
+ },
+ "rootrel": 0.12272596309749434,
+ "depth": 0.12918732659846546,
+ "world": 0.17083505340599914,
+ "up_err": 5.483527202686382,
+ "dscale": 0.7708433288081775,
+ "match": "92/92",
+ "speed_ratio": 1.003111511383242,
+ "peak_hand_speed": [
+  0.2,
+  0.82
+ ],
+ "elbow_angle_contact": [
+  -11.21,
+  20.55
+ ],
+ "trunk_rotation": [
+  -7.39,
+  9.63
+ ],
+ "pelvis_rotation": [
+  -8.19,
+  8.19
+ ],
+ "contact_height": [
+  0.02,
+  0.12
+ ],
+ "knee_flexion_backswing": [
+  -14.33,
+  13.58
+ ],
+ "t_pelvis_peak": [
+  33.45,
+  24.8
+ ],
+ "t_trunk_peak": [
+  -16.73,
+  49.6
+ ],
+ "peak_trunk_angvel": [
+  -48.56,
+  151.61
+ ],
+ "peak_hand_accel": [
+  16.48,
+  31.41
+ ]
+}

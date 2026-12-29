@@ -21,7 +21,7 @@ LIT_FILE = ROOT / "references" / "literature.yaml"
 STROKE_MAP = {"forehand": "forehand_topspin", "backhand": "backhand_topspin"}
 
 # our metric -> (literature quantity, transform(mean) , note on comparability)
-LIT_MAP: dict[str, tuple[str, str, str]] = {
+LIT_MAP: dict[str, tuple] = {
     "peak_hand_accel": ("hand_acceleration_max", "x",
                         "Published value is from a hand-worn accelerometer (IMU); ours is from video."),
     "peak_pelvis_angvel": ("pelvis_rotation_angular_velocity_peak", "x", ""),
@@ -30,6 +30,8 @@ LIT_MAP: dict[str, tuple[str, str, str]] = {
                                "Studies disagree on whether better players bend more; read as a range."),
     "elbow_angle_contact": ("elbow_flexion_at_impact", "180-x",
                             "Converted from elbow flexion (0 = straight) to elbow angle (180 = straight)."),
+    "peak_racket_speed": (("racket_speed_peak", "racket_speed_at_impact"), "x",
+                          "Studies use markers on the racket at 100-500 Hz; ours is a colour-tracked blade at 60 fps (about ±20%)."),
     "backswing_time": ("backswing_duration", "x/1000",
                        "Backswing start is defined slightly differently in each study."),
 }
@@ -95,7 +97,7 @@ def literature_refs(path: Path = LIT_FILE) -> list[Reference]:
         cites = set()
         for typ, lit_stroke in STROKE_MAP.items():
             for key, (qty, tf, note) in LIT_MAP.items():
-                es = [e for e in entries if e.get("stroke") == lit_stroke and e.get("quantity") == qty
+                es = [e for e in entries if e.get("stroke") == lit_stroke and e.get("quantity") in (qty if isinstance(qty, tuple) else (qty,))
                       and e.get("level") in levels and e.get("mean") is not None]
                 if not es:
                     continue

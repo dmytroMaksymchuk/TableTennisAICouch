@@ -383,7 +383,7 @@ export function summarize(strokes: Stroke[]): Summary {
     const ss = strokes.filter((s) => s.type === type);
     const metrics: Summary["by_type"][string]["metrics"] = {};
     for (const key of Object.keys(ss[0].metrics)) {
-      const xs = ss.map((s) => s.metrics[key].value);
+      const xs = ss.map((s) => s.metrics[key].value).filter((v): v is number => v != null);
       const m = mean(xs), d = sd(xs);
       metrics[key] = { mean: m, sd: d, cv: m !== 0 ? Math.abs(d / m) : 0, unit: ss[0].metrics[key].unit, label: ss[0].metrics[key].label };
     }
@@ -541,7 +541,7 @@ export function makeComparison(result: Result, refId: string): Comparison {
   }
   const strokes = result.strokes.map((s) => ({
     id: s.id,
-    rows: Object.entries(s.metrics).map(([k, m]) => rowFor(s.type, k, m.value, m.uncertainty, m.label, m.unit)).filter((r): r is CompareRow => !!r),
+    rows: Object.entries(s.metrics).map(([k, m]) => rowFor(s.type, k, m.value ?? NaN, m.uncertainty, m.label, m.unit)).filter((r): r is CompareRow => !!r),
   }));
   const tips: Tip[] = [];
   for (const [type, rows] of Object.entries(by_type)) {

@@ -20,7 +20,7 @@ export type StrokeType = "forehand" | "backhand" | "unknown";
 
 export type Metric = {
   label: string;
-  value: number;
+  value: number | null;
   unit: string;
   uncertainty: number | null;
   help: string;

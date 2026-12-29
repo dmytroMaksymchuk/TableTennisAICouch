@@ -10,3 +10,6 @@ eval/frames/
 eval/out/synth_uncropped/
 eval/out/real/
 eval/out/synth/
+eval/racket/out/
+eval/ball/out/strips/
+eval/ball/out/*.png

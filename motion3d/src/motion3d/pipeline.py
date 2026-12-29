@@ -12,6 +12,7 @@ import numpy as np
 
 from . import fit as FT
 from . import kinematics as K
+from . import racket as RK
 from . import skeleton as S
 from . import strokes as ST
 from .pose import PoseTrack, extract
@@ -21,6 +22,8 @@ from .video import normalize, probe
 log = logging.getLogger(__name__)
 
 Progress = Callable[[str, float], None]
+MAX_STROKE_TURN_DEG = 120.0  # a hip turn larger than this in one "swing" is the player turning round
+RACKET_MIN_DETECTED = 0.6  # hide racket speed when the blade was seen in fewer of the frames before contact
 
 
 def _r(x, nd=3):
@@ -45,7 +48,7 @@ def _bone_cv(P: np.ndarray, valid: np.ndarray) -> float:
 
 def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, handedness: str = "auto",
             focal_px: float | None = None, progress: Progress | None = None, device: str = "cuda",
-            fit_iters: int = 1500, depth_source: str = "motionbert") -> dict:
+            fit_iters: int = 1500, depth_source: str = "motionbert", racket: bool = True) -> dict:
     prog = progress or (lambda s, p: None)
     job_dir.mkdir(parents=True, exist_ok=True)
     vid = job_dir / "video.mp4"
@@ -81,15 +84,39 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
     hidx = S.IDX[("r" if hand == "right" else "l") + "_hand_mid"]
     found = ST.find_strokes(ser["hand_speed"], fps, valid, hand_vel=K.derivative(P[:, hidx], fps), hand_pos=P[:, hidx])
     strokes = []
-    for i, fr in enumerate(found, 1):
-        typ, conf = ST.classify(P, fr, fps, hand)
+    n_turns = 0
+    for fr in found:
         mets = ST.stroke_metrics(P, ser, fr, fps, hand)
+        if abs(mets.get("pelvis_rotation", 0.0)) > MAX_STROKE_TURN_DEG:  # whole body turning round (walking off), not a swing
+            n_turns += 1
+            continue
+        typ, conf = ST.classify(P, fr, fps, hand)
         strokes.append({
-            "id": i, "type": typ, "type_confidence": round(conf, 2), "frames": fr,
+            "id": len(strokes) + 1, "ball_contact_frame": round(ST.ball_contact_frame(fr, fps), 2), "type": typ, "type_confidence": round(conf, 2), "frames": fr,
             "metrics": {k: {"label": ST.METRIC_INFO[k][0], "unit": ST.METRIC_INFO[k][1], "help": ST.METRIC_INFO[k][2],
                             "value": round(float(v), 4) if np.isfinite(v) else None,
                             "uncertainty": metric_uncertainty(k, v)} for k, v in mets.items()},
         })
+
+    # racket head (experimental): colour tracking of the blade around each contact
+    rk = None
+    if racket and strokes:
+        try:
+            rk = RK.track_racket(vid, track.kp2d, track.score, fitres.joints_cam, fitres.R_world, fitres.origin_cam,
+                                 fitres.focal_px, fps, track.width, track.height, strokes, hand,
+                                 progress=lambda i, n: prog(f"Tracking the racket: swing {i}/{n}", 0.93 + 0.06 * i / n))
+            ser["racket_speed"] = rk.speed
+            meta["racket_speed"] = {"label": "Racket head speed (experimental)", "unit": "m/s", "group": "speed"}
+        except Exception as e:  # never fail the analysis because of the racket
+            log.warning("racket tracking failed: %s", e)
+    for s in strokes:
+        r = rk.per_stroke.get(s["id"]) if rk else None
+        det = r["racket_detected_fraction"] if r else None
+        v = r["peak_racket_speed"] if (r and det >= RACKET_MIN_DETECTED) else None
+        for k, val in (("peak_racket_speed", v), ("racket_detected_fraction", det)):
+            s["metrics"][k] = {"label": ST.METRIC_INFO[k][0], "unit": ST.METRIC_INFO[k][1], "help": ST.METRIC_INFO[k][2],
+                               "value": round(float(val), 4) if val is not None and np.isfinite(val) else None,
+                               "uncertainty": metric_uncertainty(k, val)}
 
     by_type: dict[str, dict] = {}
     for typ in sorted({s["type"] for s in strokes}):
@@ -112,6 +139,8 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         warnings.append(f"Video is {fps:.0f} fps. Fast swings need 60 fps or more; peak speeds and accelerations will read low.")
     if handedness not in ("left", "right"):
         warnings.append(f"Playing hand detected automatically as {hand}; set it if that is wrong.")
+    if n_turns:
+        log.info("dropped %d swing candidates where the whole body turned round", n_turns)
     if not strokes:
         warnings.append("No swings were found (no clear peaks in hand speed).")
     if fitres.reproj_px > 8:
@@ -131,6 +160,7 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         "job_id": job_dir.name,
         "video": {"fps": fps, "width": track.width, "height": track.height, "n_frames": T, "duration_s": T / fps},
         "subject": {"height_m": height_m, "handedness": hand, "handedness_source": hand_src},
+        "racket": {"tracked": rk is not None, "head_offset_m": round(rk.L, 3) if rk else None},
         "camera": {"focal_px": fitres.focal_px, "focal_source": "user" if focal_px else "default", "pitch_deg": round(fitres.pitch_deg, 1)},
         "skeleton": {"joints": S.JOINTS, "bones": [list(b) for b in S.DRAW_BONES],
                      "bone_lengths_m": {k: round(v, 3) for k, v in fitres.bone_lengths.items()}},

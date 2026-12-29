@@ -1,122 +1,127 @@
 {
  "peak_hand_speed": {
   "abs": 0.0,
-  "rel": 0.117,
-  "note": "synthetic robust SD 1.42, bias -1; real stroke-to-stroke robust SD 1.34"
+  "rel": 0.102,
+  "note": "synthetic robust SD 1.45, bias -0.548; real stroke-to-stroke robust SD 1.14"
  },
  "peak_hand_accel": {
   "abs": 0.0,
-  "rel": 0.233,
-  "note": "synthetic robust SD 34.5, bias 13.7; real stroke-to-stroke robust SD 30.5"
+  "rel": 0.322,
+  "note": "synthetic robust SD 42.5, bias 40; real stroke-to-stroke robust SD 29.7"
  },
  "backswing_time": {
-  "abs": 0.249,
+  "abs": 0.301,
   "rel": 0.0,
-  "note": "synthetic robust SD 0.248, bias 0.0241; real stroke-to-stroke robust SD 0.36"
+  "note": "synthetic robust SD 0.273, bias -0.127; real stroke-to-stroke robust SD 0.36"
  },
  "forward_swing_time": {
-  "abs": 0.073,
+  "abs": 0.055,
   "rel": 0.0,
-  "note": "synthetic robust SD 0.0992, bias 0.0532; real stroke-to-stroke robust SD 0.0496"
+  "note": "synthetic robust SD 0.0496, bias -0.0242; real stroke-to-stroke robust SD 0.149"
  },
  "follow_through_time": {
-  "abs": 0.105,
+  "abs": 0.029,
   "rel": 0.0,
-  "note": "synthetic robust SD 0.0992, bias -0.0353; real stroke-to-stroke robust SD 0.149"
+  "note": "synthetic robust SD 0.0248, bias 0.0147; real stroke-to-stroke robust SD 0.0496"
  },
  "forward_path_length": {
   "abs": 0.0,
-  "rel": 0.211,
-  "note": "synthetic robust SD 0.407, bias 0.122; real stroke-to-stroke robust SD 0.237"
+  "rel": 0.28,
+  "note": "synthetic robust SD 0.362, bias 0.152; real stroke-to-stroke robust SD 0.326"
  },
  "contact_height": {
-  "abs": 0.075,
+  "abs": 0.107,
   "rel": 0.036,
-  "note": "synthetic robust SD 0.089, bias 0.0222; real stroke-to-stroke robust SD 0.0717"
+  "note": "synthetic robust SD 0.101, bias 0.0343; real stroke-to-stroke robust SD 0.102"
  },
  "contact_in_front": {
-  "abs": 0.09,
+  "abs": 0.101,
   "rel": 0.036,
-  "note": "synthetic robust SD 0.0957, bias -0.0489; real stroke-to-stroke robust SD 0.0751"
+  "note": "synthetic robust SD 0.109, bias 0.0521; real stroke-to-stroke robust SD 0.0869"
  },
  "contact_side": {
-  "abs": 0.122,
+  "abs": 0.127,
   "rel": 0.036,
-  "note": "synthetic robust SD 0.0999, bias 0.0735; real stroke-to-stroke robust SD 0.0979"
+  "note": "synthetic robust SD 0.146, bias 0.102; real stroke-to-stroke robust SD 0.0749"
  },
  "elbow_angle_contact": {
-  "abs": 12.7,
+  "abs": 9.0,
   "rel": 0.0,
-  "note": "synthetic robust SD 17.2, bias -7.78; real stroke-to-stroke robust SD 10.1"
+  "note": "synthetic robust SD 21.8, bias 5.96; real stroke-to-stroke robust SD 6.75"
  },
  "elbow_angle_backswing": {
-  "abs": 32.7,
+  "abs": 9.7,
   "rel": 0.0,
-  "note": "synthetic robust SD 20.7, bias 26.1; real stroke-to-stroke robust SD 19.7"
+  "note": "synthetic robust SD 13.1, bias -6.01; real stroke-to-stroke robust SD 7.64"
  },
  "trunk_rotation": {
-  "abs": 12.7,
+  "abs": 10.9,
   "rel": 0.0,
-  "note": "synthetic robust SD 10.1, bias -8.39; real stroke-to-stroke robust SD 9.46"
+  "note": "synthetic robust SD 10.6, bias 6.85; real stroke-to-stroke robust SD 8.49"
  },
  "pelvis_rotation": {
-  "abs": 11.6,
+  "abs": 6.6,
   "rel": 0.0,
-  "note": "synthetic robust SD 8.4, bias -9.11; real stroke-to-stroke robust SD 7.19"
+  "note": "synthetic robust SD 6.31, bias -2.05; real stroke-to-stroke robust SD 9.33"
  },
  "x_factor_max": {
-  "abs": 7.0,
+  "abs": 8.5,
   "rel": 0.0,
-  "note": "synthetic robust SD 7.43, bias 4.01; real stroke-to-stroke robust SD 5.75"
+  "note": "synthetic robust SD 8.91, bias 3.85; real stroke-to-stroke robust SD 7.63"
  },
  "peak_pelvis_angvel": {
   "abs": 0.0,
-  "rel": 0.164,
-  "note": "synthetic robust SD 96.9, bias 54.6; real stroke-to-stroke robust SD 35.9"
+  "rel": 0.136,
+  "note": "synthetic robust SD 39.4, bias 48; real stroke-to-stroke robust SD 37.1"
  },
  "peak_trunk_angvel": {
   "abs": 0.0,
-  "rel": 0.21,
-  "note": "synthetic robust SD 141, bias 30.3; real stroke-to-stroke robust SD 63"
+  "rel": 0.134,
+  "note": "synthetic robust SD 67.2, bias 8.97; real stroke-to-stroke robust SD 65.2"
  },
  "t_pelvis_peak": {
-  "abs": 48.4,
+  "abs": 39.8,
   "rel": 0.0,
-  "note": "synthetic robust SD 49.6, bias 41.6; real stroke-to-stroke robust SD 24.8"
+  "note": "synthetic robust SD 49.6, bias 31.2; real stroke-to-stroke robust SD 24.8"
  },
  "t_trunk_peak": {
-  "abs": 37.2,
+  "abs": 31.2,
   "rel": 0.0,
-  "note": "synthetic robust SD 49.6, bias 1.28; real stroke-to-stroke robust SD 37.2"
+  "note": "synthetic robust SD 49.6, bias -18.9; real stroke-to-stroke robust SD 24.8"
  },
  "t_elbow_peak": {
-  "abs": 27.7,
+  "abs": 28.0,
   "rel": 0.0,
-  "note": "synthetic robust SD 24.8, bias -12.4; real stroke-to-stroke robust SD 24.8"
+  "note": "synthetic robust SD 24.8, bias -13.1; real stroke-to-stroke robust SD 24.8"
  },
  "knee_flexion_backswing": {
-  "abs": 14.8,
+  "abs": 10.6,
   "rel": 0.0,
-  "note": "synthetic robust SD 9.06, bias -13.3; real stroke-to-stroke robust SD 6.68"
+  "note": "synthetic robust SD 11.1, bias -1.05; real stroke-to-stroke robust SD 10.6"
  },
  "knee_flexion_min_backswing": {
-  "abs": 5.6,
+  "abs": 9.3,
   "rel": 0.0,
-  "note": "synthetic robust SD 7.63, bias 1.5; real stroke-to-stroke robust SD 5.44"
+  "note": "synthetic robust SD 9.58, bias 4.74; real stroke-to-stroke robust SD 7.94"
  },
  "com_shift_forward_swing": {
-  "abs": 0.071,
+  "abs": 0.093,
   "rel": 0.036,
-  "note": "synthetic robust SD 0.0857, bias 0.00112; real stroke-to-stroke robust SD 0.0708"
+  "note": "synthetic robust SD 0.0919, bias -0.0332; real stroke-to-stroke robust SD 0.0867"
  },
  "com_drop": {
-  "abs": 0.085,
+  "abs": 0.056,
   "rel": 0.036,
-  "note": "synthetic robust SD 0.0827, bias -0.0314; real stroke-to-stroke robust SD 0.079"
+  "note": "synthetic robust SD 0.051, bias 0.022; real stroke-to-stroke robust SD 0.0518"
  },
  "trunk_lean_contact": {
-  "abs": 7.5,
+  "abs": 11.7,
   "rel": 0.0,
-  "note": "synthetic robust SD 7.19, bias 5.8; real stroke-to-stroke robust SD 4.73"
+  "note": "synthetic robust SD 6.05, bias 9.99; real stroke-to-stroke robust SD 6.09"
+ },
+ "peak_racket_speed": {
+  "abs": 0.0,
+  "rel": 0.2,
+  "note": "racket prototype: visual check of detections, lifting-choice sensitivity \u00b11 m/s, body scale error carries over (eval/racket/README.md)"
  }
 }

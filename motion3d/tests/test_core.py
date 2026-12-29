@@ -107,3 +107,17 @@ def test_api_roundtrip(tmp_path):
     assert all(row["verdict"] in ("within", "unclear") for row in cmp["by_type"]["forehand"])
     assert c.get("/api/jobs/../../etc/compare", params={"ref": "x"}).status_code == 404
     assert c.delete("/api/references/clip:job1").json()["ok"]
+
+
+def test_racket_lift_geometry():
+    """The lifted racket head lies on the camera ray through the detection, at distance L from the wrist."""
+    from motion3d import racket as RK
+    f, W, H, L = 1000.0, 1920, 1080, 0.22
+    Wc = np.array([[0.1, 0.0, 3.0]] * 5)
+    Ec = Wc - np.array([0.0, 0.0, 0.25])          # forearm pointing away from the camera
+    true = Wc + L * np.array([0.6, 0.0, 0.8])
+    uv = RK.project(true[:, None], f, W, H)[:, 0]
+    X, amb = RK.lift(uv, Wc, Ec, L, f, W, H)
+    assert np.allclose(np.linalg.norm(X - Wc, axis=1), L, atol=1e-6)
+    assert np.allclose(RK.project(X[:, None], f, W, H)[:, 0], uv, atol=1e-6)
+    assert np.allclose(X, true, atol=1e-6)        # forearm prior picks the far root here

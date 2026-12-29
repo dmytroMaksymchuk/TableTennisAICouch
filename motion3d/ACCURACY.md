@@ -273,3 +273,54 @@ cd motion3d/eval
 - **SCHEMA (bug 4) fixed**: `+z` is documented as the chest direction.
 - Still open: depth-scale shrinkage (bug 5), floor tilt (bug 6), fragile phase events (bug 7), contact one
   frame late (bug 8). These are next on the improvement list.
+
+## Update 2: new fit defaults, steadier events, racket head, ball contact
+
+**Fit defaults from an ablation** (`eval/ablate.py`, 8 variants × 4 synthetic cameras, results in `eval/out/ablate/`).
+The learned depth scale shrank depth by 20–30% and biased angles; it is now fixed (`learn_depth_scale=False`), the
+depth weight is 3, and the floor normal blends the planted-feet plane with camera-up.
+
+| variant (pooled over 4 cameras) | root-rel. error (m) | up error (°) | trunk rotation err median / robust SD (°) | elbow (°) | knee (°) | trunk ang. speed (°/s) |
+|---|---|---|---|---|---|---|
+| old default (learned depth scale) | 0.144 | 10.1 | −8.2 / 8.8 | −11.2 / 20.6 | −14.3 / 13.6 | −48 / 153 |
+| fixed depth scale, depth weight 3 | — | — | 0.0 / 9.8 | 8.1 / 16.0 | −7.1 / 15.9 | 9 / 66 |
+| + blended floor (new default) | 0.134 | 6.4 | | | | |
+
+**Phase events** now come from the hand position along the swing direction (backswing end = furthest back,
+end = furthest forward) instead of speed minima. Knee bend is the deepest bend within ±0.1 s of the backswing end.
+
+**Full synthetic grid re-run with the new defaults** (`eval/out/synth_summary.md`; old one in `synth_summary_v1.md`).
+Bias / robust SD, 9 nominal MotionBERT runs pooled, before → after:
+
+| metric | before | after |
+|---|---|---|
+| peak hand speed (m/s) | −1.0 / 1.42 | −0.55 / 1.45 |
+| forward swing time (s) | +0.053 / 0.099 | −0.024 / 0.050 |
+| follow-through time (s) | −0.035 / 0.099 | +0.015 / 0.025 |
+| elbow at backswing (°) | +26 / 21 | −6 / 13 |
+| elbow at contact (°) | −7.8 / 17 | +6.0 / 22 |
+| trunk rotation (°) | −8.4 / 10.1 | +6.9 / 10.6 |
+| hip rotation (°) | −9.1 / 8.4 | −2.1 / 6.3 |
+| knee bend at backswing end (°) | −13.3 / 9.1 | −1.1 / 11.1 |
+| peak hip turn speed (°/s) | +55 / 97 | +48 / 39 |
+| peak trunk turn speed (°/s) | +30 / 141 | +9 / 67 |
+| contact side (m) | +0.07 / 0.10 | +0.10 / 0.15 |
+
+Most biases shrank and the turn speeds are now usable (about ±14%). Elbow at contact and contact position got
+slightly noisier. `src/motion3d/uncertainty.json` was rebuilt from this grid plus the re-run real clips.
+
+**Racket head (new, experimental).** `src/motion3d/racket.py` tracks the blade by colour and motion near the
+hand around each contact and lifts it to 3D at a self-calibrated distance from the wrist (`eval/racket/README.md`).
+Forehands: about 14–15 m/s peak, 1.2–1.35 × hand speed; the blade is found in about 89% of frames from −5 to 0.
+Shown only when the blade was found in at least 60% of the frames before contact. ±20%. Tuned on red rubber with a
+front-on camera; it will need work for other set-ups. Adds about 1.5 min per clip (video decoding).
+
+**Ball contact (new).** `eval/ball/` detected the ball and fitted its in/out path to find when it meets the
+racket: 16 hand-checked strokes put it 1.6 ± 0.4 frames (about 25 ms) **before** peak hand speed, never after;
+46 detector-fitted strokes give −1.2 ± 0.7 frames. Per-stroke ball fits (±0.5 frame) do not beat a constant, so
+"at contact" metrics (contact position, elbow angle, trunk lean) are now read at peak − 25 ms, interpolated
+(`stroke.ball_contact_frame`). The synthetic ± for these metrics was measured just before this shift (1.5 frames;
+the effect on the ± is small). The ball detector (no licence file) is not part of the app.
+
+**Turn-round filter.** A swing candidate with more than 120° of hip turn is the player turning round (e.g. walking
+off), and is dropped. This removed a fake "backhand" at the start of IMG_6730.

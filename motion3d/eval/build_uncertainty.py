@@ -45,6 +45,10 @@ for k in C.METRICS:
     out[k]["note"] = f"synthetic robust SD {s['robust_sd']:.3g}, bias {s['bias']:.3g}; real stroke-to-stroke robust SD {real_sd:.3g}"
 
 path = C.ROOT / "src" / "motion3d" / "uncertainty.json"
+# keep entries this study does not measure (e.g. racket speed from eval/racket)
+if path.exists():
+    for k, v in json.loads(path.read_text()).items():
+        out.setdefault(k, v)
 path.write_text(json.dumps(out, indent=1))
 for k, v in out.items():
     print(f"{k:28s} abs {v['abs']:<8} rel {v['rel']:<6} {v['note']}")

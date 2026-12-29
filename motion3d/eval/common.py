@@ -21,7 +21,7 @@ WORK = ROOT / "work"
 OUT = ROOT / "eval" / "out"
 OUT.mkdir(parents=True, exist_ok=True)
 
-METRICS = list(ST.METRIC_INFO)
+METRICS = [k for k in ST.METRIC_INFO if "racket" not in k]  # racket metrics need video pixels, not in the synthetic test
 
 
 def load_gt(clip: str = "6730") -> tuple[np.ndarray, np.ndarray, float, str]:

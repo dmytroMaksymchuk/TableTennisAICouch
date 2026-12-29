@@ -185,6 +185,13 @@ def create_app(data_dir: Path, device: str = "cuda", start_worker: bool = True) 
 
     dist = ROOT / "web" / "dist"
     if dist.exists():
+        @app.middleware("http")
+        async def no_cache_index(request, call_next):  # the bundle names change on each build; never serve a stale index
+            resp = await call_next(request)
+            if not request.url.path.startswith(("/api/", "/assets/")):
+                resp.headers["Cache-Control"] = "no-cache"
+            return resp
+
         @app.get("/jobs/{rest:path}")
         def spa(rest: str):  # client-side routes
             return FileResponse(dist / "index.html")
