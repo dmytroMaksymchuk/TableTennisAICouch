@@ -8,7 +8,7 @@ All lengths are metres, times seconds, angles degrees, unless a field says other
 Right-handed, metres, origin on the floor under the subject's average pelvis position.
 
 - `+y` is up (normal of the floor plane, fitted from the feet).
-- `+z` is the subject's average facing direction (for table tennis: towards the table).
+- `+z` is the subject's average chest direction (the hip and shoulder lines are perpendicular to it). In a sideways forehand stance this is NOT towards the table.
 - `+x` completes the right-handed frame (`x = y × z`), i.e. the subject's left.
 
 ## HTTP API (FastAPI, default http://127.0.0.1:8765)

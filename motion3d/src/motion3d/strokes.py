@@ -61,21 +61,26 @@ def _argmin_in(x: np.ndarray, a: int, b: int) -> int:
 
 
 def find_strokes(hand_speed: np.ndarray, fps: float, valid: np.ndarray, min_peak: float | None = None,
-                 hand_vel: np.ndarray | None = None, min_forward: float = 0.15) -> list[dict]:
-    """hand_vel (F x 3, world frame): if given, a peak only counts as a stroke when the hand moves
-    forward (towards where the subject faces, +z) at the peak; this drops recovery movements."""
+                 hand_vel: np.ndarray | None = None, min_forward: float = 0.2) -> list[dict]:
+    """hand_vel (F x 3, world frame): if given, a peak only counts as a stroke when the hand moves along
+    the clip's dominant swing direction at the peak. That direction is the speed-weighted mean of the hand's
+    direction at all candidate peaks: strokes are faster than the recovery movements that go the other way,
+    so they dominate it. (The chest direction is not used: in a sideways forehand stance it is ~70° off the
+    swing direction, which dropped real strokes.) For mixed forehand/backhand play the sideways parts
+    cancel and the shared "towards the table" part remains."""
     sp = np.where(valid, hand_speed, 0)
     if min_peak is None:
         hi = np.percentile(sp[valid], 98) if valid.any() else 0
         min_peak = max(1.5, 0.35 * hi)
     peaks, _ = find_peaks(sp, height=min_peak, distance=int(0.35 * fps), prominence=0.5 * min_peak)
+    if hand_vel is not None and len(peaks):
+        u = hand_vel[peaks] / (np.linalg.norm(hand_vel[peaks], axis=1, keepdims=True) + 1e-9)
+        d = (u * (sp[peaks] ** 2)[:, None]).sum(0)
+        d /= np.linalg.norm(d) + 1e-9
+        peaks = peaks[u @ d >= min_forward]
     out = []
     prev_end = 0
     for p in peaks:
-        if hand_vel is not None:
-            v = hand_vel[p]
-            if v[2] / (np.linalg.norm(v) + 1e-9) < min_forward:
-                continue
         bs_end = _argmin_in(sp, p - int(0.6 * fps), p - int(0.04 * fps))
         start = _argmin_in(sp, max(prev_end, bs_end - int(0.8 * fps)), bs_end - int(0.05 * fps))
         end = _argmin_in(sp, p + int(0.04 * fps), p + int(0.7 * fps))

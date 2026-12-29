@@ -24,7 +24,7 @@ _TABLE = _load()
 def metric_uncertainty(key: str, value: float) -> float | None:
     """Absolute ± for a metric value. Entries can be absolute ("abs") and/or relative ("rel")."""
     e = _TABLE.get(key)
-    if not e:
+    if not e or value is None or not (abs(float(value)) < float("inf")):
         return None
     a = float(e.get("abs", 0.0))
     r = float(e.get("rel", 0.0)) * abs(float(value))

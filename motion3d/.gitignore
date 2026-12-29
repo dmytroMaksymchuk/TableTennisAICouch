@@ -5,3 +5,8 @@ web/node_modules/
 web/dist/
 __pycache__/
 *.npz
+eval/work/
+eval/frames/
+eval/out/synth_uncropped/
+eval/out/real/
+eval/out/synth/
