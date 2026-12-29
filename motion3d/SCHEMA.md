@@ -88,7 +88,7 @@ type Quality = {
   mean_keypoint_score: number;   // 0..1
   valid_fraction: number;        // 0..1
   reprojection_px: number;       // median 2D reprojection error of the 3D fit
-  bone_length_cv: number;        // how much raw (unconstrained) bone lengths varied before the fit, 0..1
+  bone_length_cv: number;        // median variation of fitted bone lengths over time (0 = rigid), e.g. 0.015
   warnings: string[];            // plain sentences
 };
 ```

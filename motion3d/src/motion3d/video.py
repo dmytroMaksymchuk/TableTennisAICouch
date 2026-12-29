@@ -41,6 +41,9 @@ def probe(path: Path) -> VideoInfo:
     if not rate or rate == "0/0":
         rate = s["r_frame_rate"]
     fps = float(Fraction(rate))
+    nominal = float(Fraction(s["r_frame_rate"])) if s.get("r_frame_rate") not in (None, "0/0") else fps
+    if abs(nominal - fps) / fps < 0.02:  # phones record slightly variable rates around a nominal one
+        fps = nominal
     dur = float(s.get("duration") or d.get("format", {}).get("duration") or 0)
     n = int(s.get("nb_read_packets") or round(dur * fps))
     return VideoInfo(int(s["width"]), int(s["height"]), fps, n, dur or n / fps)

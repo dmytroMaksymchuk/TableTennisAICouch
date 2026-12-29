@@ -37,6 +37,12 @@ def _r(x, nd=3):
     return out
 
 
+def _bone_cv(P: np.ndarray, valid: np.ndarray) -> float:
+    """Median coefficient of variation of the fitted bone lengths over time (0 = perfectly rigid)."""
+    bl = np.array([np.linalg.norm(P[valid][:, a] - P[valid][:, b], axis=-1) for a, b in S.BONE_PAIRS])
+    return float(np.median(bl.std(1) / np.maximum(bl.mean(1), 1e-6)))
+
+
 def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, handedness: str = "auto",
             focal_px: float | None = None, progress: Progress | None = None, device: str = "cuda",
             fit_iters: int = 1500, depth_source: str = "motionbert") -> dict:
@@ -136,7 +142,7 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
             "mean_keypoint_score": round(float(track.score[track.valid][:, S.WB_INDEX].mean()), 3),
             "valid_fraction": round(vf, 3),
             "reprojection_px": round(fitres.reproj_px, 2),
-            "bone_length_cv": round(fitres.raw_bone_cv, 3),
+            "bone_length_cv": round(_bone_cv(P_raw, valid), 4),
             "warnings": warnings,
         },
     }

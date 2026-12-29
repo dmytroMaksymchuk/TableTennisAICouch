@@ -1,0 +1,203 @@
+"""Local web server: upload videos, run analyses one at a time in a worker thread, serve results."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import queue
+import shutil
+import threading
+import traceback
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import compare as C
+from . import references as R
+from .pipeline import analyse
+
+log = logging.getLogger("motion3d.api")
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Store:
+    def __init__(self, data_dir: Path):
+        self.data = data_dir
+        self.jobs_dir = data_dir / "jobs"
+        self.jobs_dir.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.Lock()
+        self.q: queue.Queue[str] = queue.Queue()
+        # requeue jobs interrupted by a restart
+        for j in self.list():
+            if j["status"] in ("queued", "running"):
+                self.update(j["id"], status="queued", stage="Waiting", progress=0.0)
+                self.q.put(j["id"])
+
+    def path(self, jid: str) -> Path:
+        p = (self.jobs_dir / jid).resolve()
+        if p.parent != self.jobs_dir.resolve() or not p.exists():
+            raise HTTPException(404, "job not found")
+        return p
+
+    def get(self, jid: str) -> dict:
+        return json.loads((self.path(jid) / "job.json").read_text())
+
+    def update(self, jid: str, **kw) -> dict:
+        with self.lock:
+            p = self.path(jid) / "job.json"
+            d = json.loads(p.read_text())
+            d.update(kw)
+            p.write_text(json.dumps(d))
+            return d
+
+    def list(self) -> list[dict]:
+        out = []
+        for p in self.jobs_dir.glob("*/job.json"):
+            try:
+                out.append(json.loads(p.read_text()))
+            except Exception:
+                continue
+        return sorted(out, key=lambda d: d["created"], reverse=True)
+
+
+def worker(store: Store, device: str) -> None:
+    while True:
+        jid = store.q.get()
+        try:
+            job = store.get(jid)
+            jd = store.path(jid)
+            src = next((p for p in jd.glob("source.*")), None)
+            store.update(jid, status="running", stage="Starting", progress=0.0)
+            analyse(jd, src, height_m=job["height_m"], handedness=job["handedness"], device=device,
+                    progress=lambda s, p: store.update(jid, stage=s, progress=round(p, 3)))
+            store.update(jid, status="done", stage="Done", progress=1.0)
+        except HTTPException:
+            pass  # deleted meanwhile
+        except Exception as e:  # pragma: no cover
+            log.exception("job %s failed", jid)
+            try:
+                store.update(jid, status="error", error=f"{type(e).__name__}: {e}", stage="Failed",
+                             trace=traceback.format_exc()[-2000:])
+            except Exception:
+                pass
+
+
+class RefBody(BaseModel):
+    label: str
+
+
+def create_app(data_dir: Path, device: str = "cuda", start_worker: bool = True) -> FastAPI:
+    app = FastAPI(title="motion3d")
+    store = Store(data_dir)
+    app.state.store = store
+    if start_worker:
+        threading.Thread(target=worker, args=(store, device), daemon=True).start()
+
+    @app.post("/api/jobs")
+    async def create_job(file: UploadFile = File(...), height_m: float = Form(1.75), handedness: str = Form("auto"),
+                         label: str = Form("")):
+        if not (1.0 <= height_m <= 2.3):
+            raise HTTPException(400, "height_m must be between 1.0 and 2.3")
+        if handedness not in ("auto", "left", "right"):
+            raise HTTPException(400, "handedness must be auto, left or right")
+        jid = datetime.now().strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:6]
+        jd = store.jobs_dir / jid
+        jd.mkdir(parents=True)
+        ext = Path(file.filename or "video.mp4").suffix.lower()[:8] or ".mp4"
+        with open(jd / f"source{ext}", "wb") as f:
+            shutil.copyfileobj(file.file, f, length=4 << 20)
+        job = {"id": jid, "label": label or (file.filename or jid), "created": datetime.now().isoformat(timespec="seconds"),
+               "status": "queued", "stage": "Waiting", "progress": 0.0, "height_m": height_m, "handedness": handedness}
+        (jd / "job.json").write_text(json.dumps(job))
+        store.q.put(jid)
+        return job
+
+    @app.get("/api/jobs")
+    def list_jobs():
+        return [{k: v for k, v in j.items() if k != "trace"} for j in store.list()]
+
+    @app.get("/api/jobs/{jid}")
+    def get_job(jid: str):
+        return {k: v for k, v in store.get(jid).items() if k != "trace"}
+
+    @app.delete("/api/jobs/{jid}")
+    def delete_job(jid: str):
+        shutil.rmtree(store.path(jid), ignore_errors=True)
+        return {"ok": True}
+
+    @app.get("/api/jobs/{jid}/result")
+    def get_result(jid: str):
+        p = store.path(jid) / "result.json"
+        if not p.exists():
+            raise HTTPException(404, "not ready")
+        return FileResponse(p, media_type="application/json")
+
+    @app.get("/api/jobs/{jid}/video")
+    def get_video(jid: str):
+        p = store.path(jid) / "video.mp4"
+        if not p.exists():
+            raise HTTPException(404, "not ready")
+        return FileResponse(p, media_type="video/mp4")
+
+    @app.get("/api/references")
+    def list_refs():
+        return [r.public() for r in R.all_refs(data_dir)]
+
+    @app.post("/api/jobs/{jid}/reference")
+    def make_ref(jid: str, body: RefBody):
+        jd = store.path(jid)
+        if not (jd / "result.json").exists():
+            raise HTTPException(409, "job is not finished")
+        d = C.save_clip_ref(jd, data_dir, body.label.strip() or jid)
+        return {k: d[k] for k in ("id", "label", "kind", "source", "n_strokes")} | {"has_motion": bool(d["motion"])}
+
+    @app.delete("/api/references/{rid}")
+    def delete_ref(rid: str):
+        if not rid.startswith("clip:"):
+            raise HTTPException(400, "only clip references can be deleted")
+        p = (data_dir / "references" / f"{rid[5:]}.json").resolve()
+        if p.parent != (data_dir / "references").resolve():
+            raise HTTPException(400, "bad id")
+        p.unlink(missing_ok=True)
+        return {"ok": True}
+
+    @app.get("/api/jobs/{jid}/compare")
+    def compare(jid: str, ref: str):
+        jd = store.path(jid)
+        if not (jd / "result.json").exists():
+            raise HTTPException(409, "job is not finished")
+        refs = {r.id: r for r in R.all_refs(data_dir)}
+        if ref not in refs:
+            raise HTTPException(404, "reference not found")
+        res = json.loads((jd / "result.json").read_text())
+        return JSONResponse(C.compare(res, refs[ref], jd))
+
+    dist = ROOT / "web" / "dist"
+    if dist.exists():
+        @app.get("/jobs/{rest:path}")
+        def spa(rest: str):  # client-side routes
+            return FileResponse(dist / "index.html")
+        app.mount("/", StaticFiles(directory=dist, html=True), name="web")
+    return app
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="motion3d local server")
+    ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 lets a phone on the same Wi-Fi upload")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--data", type=Path, default=ROOT / "data")
+    ap.add_argument("--device", default="cuda")
+    a = ap.parse_args()
+    logging.basicConfig(level=logging.INFO)
+    import uvicorn
+    uvicorn.run(create_app(a.data, a.device), host=a.host, port=a.port)
+
+
+if __name__ == "__main__":
+    main()

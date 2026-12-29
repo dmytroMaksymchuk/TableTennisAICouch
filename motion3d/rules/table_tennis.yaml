@@ -1,0 +1,164 @@
+# Coaching rules for table tennis strokes.
+#
+# Each rule fires per stroke type when its condition holds on the job's per-type mean (and, for
+# reference rules, when the gap to the reference is larger than our measurement uncertainty).
+#
+# when:
+#   vs_ref: below | above     compare with the chosen reference; needs |z| >= min_z (default 1.0)
+#                             or, without an SD, being outside the reference range
+#   abs_below / abs_above     absolute threshold on the job's mean (no reference needed)
+#   cv_above                  stroke-to-stroke coefficient of variation above this
+#   sd_above                  stroke-to-stroke SD above this (metric units)
+#   order: [a, b]             metric a (a timing) should come before metric b by >= min_gap_ms
+#                             in at least `share` of strokes
+#
+# Text: title = what to do, message = how, reason = why (the mechanics), drill = how to practise.
+
+- id: legs_low_knee_bend
+  stroke_types: [forehand, backhand]
+  metric: knee_flexion_backswing
+  when: {vs_ref: below, min_z: 1.0}
+  priority: medium
+  title: Sit lower into the backswing
+  message: Bend your playing-side knee more as you take the racket back, so you load that leg before the forward swing.
+  reason: >-
+    The stroke starts from the ground. A loaded, bent leg lets you push off and turn the hips,
+    which then pull the trunk and arm round; standing tall leaves the arm to make the speed on its own.
+    Lower posture also helps you get under backspin for topspin.
+  drill: Shadow strokes in front of a mirror, pausing at the end of the backswing to check the knee bend, then multiball at slow pace.
+
+- id: hips_slow
+  stroke_types: [forehand]
+  metric: peak_pelvis_angvel
+  when: {vs_ref: below, min_z: 1.0}
+  priority: high
+  title: Drive the turn with your hips
+  message: Start the forward swing by turning the hips towards the ball, before the arm moves.
+  reason: >-
+    In fast strokes, speed is built up segment by segment, from the legs and hips through the trunk to
+    the arm (the kinetic chain). Faster hip rotation gives every later segment more to build on, so
+    the racket gets faster without the shoulder and elbow working harder.
+  drill: Hold the racket hand on your chest and practise only the hip-and-shoulder turn; then add the arm.
+
+- id: trunk_slow
+  stroke_types: [forehand]
+  metric: peak_trunk_angvel
+  when: {vs_ref: below, min_z: 1.0}
+  priority: high
+  title: Turn your shoulders faster through the ball
+  message: Let the shoulders rotate hard towards the target during the forward swing rather than swinging mostly with the arm.
+  reason: >-
+    Trunk rotation is one of the largest contributors to racket speed in the forehand topspin. An
+    arm-dominant swing reaches a lower racket speed and puts more load on the shoulder.
+  drill: Multiball forehands focusing on finishing with the chest facing the target, racket in front of the forehead.
+
+- id: hand_accel_low
+  stroke_types: [forehand, backhand]
+  metric: peak_hand_accel
+  when: {vs_ref: below, min_z: 1.0}
+  priority: medium
+  title: Accelerate harder just before contact
+  message: Keep the start of the forward swing relaxed, then speed the hand up sharply in the last part before the ball.
+  reason: >-
+    In Iino and Kojima's study the clearest difference between advanced and intermediate players was not the
+    final racket speed but how quickly they reached it (steeper acceleration just before impact). Late,
+    sharp acceleration gives more spin and less time for the racket angle to drift.
+  drill: Brush topspin against backspin multiball, thinking "slow, slow, fast".
+
+- id: elbow_too_straight
+  stroke_types: [forehand]
+  metric: elbow_angle_contact
+  when: {vs_ref: above, min_z: 1.0}
+  priority: medium
+  title: Keep a bend in your elbow at contact
+  message: Meet the ball with the elbow bent (roughly an open L shape) instead of reaching with a straight arm.
+  reason: >-
+    A bent elbow keeps the racket close enough to control the angle and lets the forearm and shoulder
+    rotation add speed at contact. A straight arm usually means the ball is too far away or the swing is a
+    long arm sweep, which is slower to recover from.
+  drill: Footwork drills that make you move to the ball so contact happens at a comfortable distance.
+
+- id: elbow_too_bent
+  stroke_types: [forehand, backhand]
+  metric: elbow_angle_contact
+  when: {vs_ref: below, min_z: 1.5}
+  priority: low
+  title: Give yourself a little more room at contact
+  message: The elbow is quite closed at contact; step a little away from the ball so the arm can open into the stroke.
+  reason: >-
+    A very closed elbow at contact often means the ball got too close to the body. It cramps the swing,
+    shortens the hand's path and lowers racket speed.
+  drill: Practise a small side step before each forehand in a regular drill.
+
+- id: hips_lead
+  stroke_types: [forehand]
+  when: {order: [t_pelvis_peak, t_trunk_peak], min_gap_ms: 0, share: 0.6}
+  priority: high
+  title: Let the hips lead the shoulders
+  message: Your shoulder rotation peaks before your hip rotation in most strokes. Turn the hips first and let the shoulders follow.
+  reason: >-
+    Energy flows best from big, slow segments to small, fast ones (proximal-to-distal sequencing).
+    When the shoulders turn before the hips, the trunk cannot "stretch" against the hips and the
+    arm has to supply more of the speed.
+  drill: Slow-motion shadow strokes saying "hips, shoulders, arm", then speed up gradually.
+
+- id: contact_behind
+  stroke_types: [forehand, backhand]
+  metric: contact_in_front
+  when: {abs_below: 0.15}
+  priority: high
+  title: Meet the ball further in front of you
+  message: Your hand is close to level with your hips at contact. Aim to strike the ball in front of your body.
+  reason: >-
+    Contact in front lets the body rotation finish into the ball and gives you a clear view of it.
+    Late contact beside or behind the body turns the stroke into an arm-only swing and makes the racket
+    angle hard to control.
+  drill: Ask your partner for slow, regular balls and focus only on contact point; film side-on to check.
+
+- id: contact_inconsistent
+  stroke_types: [forehand, backhand]
+  metric: contact_in_front
+  when: {sd_above: 0.08}
+  priority: medium
+  title: Make your contact point more consistent
+  message: The distance in front of your body where you meet the ball changes a lot from stroke to stroke.
+  reason: >-
+    A repeatable contact point is what makes a repeatable racket angle and timing. Big changes usually come
+    from late footwork rather than from the arm.
+  drill: Regular one-point drills, moving the feet so the ball always arrives at the same place relative to the body.
+
+- id: speed_inconsistent
+  stroke_types: [forehand, backhand]
+  metric: peak_hand_speed
+  when: {cv_above: 0.15}
+  priority: low
+  title: Keep the swing speed steadier
+  message: Your hand speed varies a lot between strokes of the same kind in this clip.
+  reason: >-
+    In a regular drill, large swings in speed usually mean timing or balance changes between strokes.
+    If the drill itself varied (different balls), ignore this tip.
+  drill: Count out a steady rhythm in a regular drill and aim for the same speed each time.
+
+- id: weight_transfer_small
+  stroke_types: [forehand]
+  metric: com_shift_forward_swing
+  when: {abs_below: 0.05}
+  priority: low
+  title: Move your weight into the stroke
+  message: Your body's centre of mass barely moves during the forward swing. Shift weight from the playing-side leg towards the other leg as you swing.
+  reason: >-
+    Force plate studies of the forehand show the back (playing-side) leg pushing sideways first and the
+    front leg then braking. Moving the body's mass adds to racket speed and keeps balance for the next ball.
+  drill: Shadow forehands from a wide stance, finishing with the weight on the front foot.
+
+- id: hips_slow_bh
+  stroke_types: [backhand]
+  metric: peak_trunk_angvel
+  when: {vs_ref: below, min_z: 1.0}
+  priority: low
+  title: Use a little body rotation on the backhand
+  message: A small trunk turn, timed with the arm, adds speed to the backhand without a bigger arm swing.
+  reason: >-
+    The backhand relies mostly on the elbow and wrist, but a compact trunk rotation still adds to racket speed
+    and keeps the stroke stable.
+  drill: Backhand topspin multiball, focusing on a small turn of the waist with each stroke.

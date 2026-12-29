@@ -18,6 +18,10 @@ dependencies = [
     "huggingface-hub>=0.24",
 ]
 
+[project.scripts]
+motion3d-server = "motion3d.api:main"
+motion3d-analyse = "motion3d.cli:main"
+
 [dependency-groups]
 dev = ["pytest>=8.0"]
 
