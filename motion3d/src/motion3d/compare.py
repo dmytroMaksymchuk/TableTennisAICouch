@@ -50,7 +50,9 @@ def compare(result: dict, ref: Reference, job_dir: Path | None = None, rules: li
     rules = rules if rules is not None else load_rules()
     strokes = result["strokes"]
     by_type_rows: dict[str, list] = {}
-    for typ, d in result["summary"]["by_type"].items():
+    for typ, d in sorted(result["summary"]["by_type"].items(), key=lambda kv: -kv[1]["n"]):
+        if d["n"] < 3 or typ == "unknown":  # too few strokes for an average worth comparing
+            continue
         rs = ref.stats.get(typ, {})
         rows = []
         for k, m in d["metrics"].items():

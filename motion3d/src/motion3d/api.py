@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import mimetypes
 import queue
 import shutil
 import threading
@@ -23,6 +24,10 @@ from . import references as R
 from .pipeline import analyse
 
 log = logging.getLogger("motion3d.api")
+# Windows can map .js to text/plain via the registry, which browsers refuse for module scripts
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("image/svg+xml", ".svg")
 ROOT = Path(__file__).resolve().parents[2]
 
 

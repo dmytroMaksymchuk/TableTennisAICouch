@@ -122,7 +122,10 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
 
     T = len(valid)
     t = np.arange(T) / fps
-    series_json = {k: _r(np.where(valid, v, np.nan), 3) for k, v in ser.items()}
+    # hide filter edge effects next to untracked stretches (the pose jumps there)
+    from scipy.ndimage import binary_dilation
+    ser_ok = valid & ~binary_dilation(~valid, iterations=max(1, int(0.1 * fps)))
+    series_json = {k: _r(np.where(ser_ok, v, np.nan), 3) for k, v in ser.items()}
     result = {
         "version": 1,
         "job_id": job_dir.name,
