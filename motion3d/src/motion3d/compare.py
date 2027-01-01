@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from . import coaching
 from . import skeleton as S
 from .references import Reference
 from .strokes import stroke_t_rel
@@ -71,8 +72,10 @@ def compare(result: dict, ref: Reference, job_dir: Path | None = None, rules: li
                 for k, m in s["metrics"].items() if k in rs and m["value"] is not None]
         per_stroke.append({"id": s["id"], "rows": rows})
 
-    tips = make_tips(result, ref, by_type_rows, rules)
-    out = {"ref": ref.public(), "strokes": per_stroke, "by_type": by_type_rows, "tips": tips}
+    # coaching engine (coaching.py): prioritised focus / strengths / per-stroke notes; `tips` is its flat legacy view
+    co = coaching.coach(result, ref)
+    tips = coaching.as_tips(co)
+    out = {"ref": ref.public(), "strokes": per_stroke, "by_type": by_type_rows, "tips": tips, "coach": co}
 
     if ref.motion:
         t_rel = stroke_t_rel()
@@ -92,6 +95,7 @@ def compare(result: dict, ref: Reference, job_dir: Path | None = None, rules: li
 
 
 def make_tips(result: dict, ref: Reference, by_type_rows: dict[str, list], rules: list[dict]) -> list[dict]:
+    """Legacy YAML rule engine (rules/table_tennis.yaml). No longer used by compare(); kept for scripts."""
     strokes = result["strokes"]
     fps = result["video"]["fps"]
     tips = []

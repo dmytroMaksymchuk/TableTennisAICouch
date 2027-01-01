@@ -7,6 +7,8 @@ from scipy.signal import butter, filtfilt
 
 from . import skeleton as S
 
+ADAPTIVE_DEFAULT = True  # speed-adaptive joint smoothing in series() (ACCURACY.md, 'Jitter')
+
 
 def lowpass(x: np.ndarray, fps: float, cutoff_hz: float, order: int = 4) -> np.ndarray:
     """Zero-lag Butterworth low-pass along axis 0."""
@@ -15,6 +17,29 @@ def lowpass(x: np.ndarray, fps: float, cutoff_hz: float, order: int = 4) -> np.n
     b, a = butter(order // 2, c)  # filtfilt doubles the order
     pad = min(3 * max(len(a), len(b)), len(x) - 1)
     return filtfilt(b, a, x, axis=0, padlen=pad)
+
+
+def adaptive_lowpass(x: np.ndarray, fps: float, hi_hz: float = 12.0, lo_hz: float = 3.0,
+                     v_lo: float = 0.4, v_hi: float = 1.2, hold_s: float = 0.12) -> np.ndarray:
+    """Speed-adaptive zero-lag low-pass of joint positions (F x J x 3), per joint.
+
+    A joint moving faster than v_hi m/s gets the hi_hz filter (fast swings keep their peaks); a slow
+    joint (below v_lo) gets lo_hz, which removes the remaining 4-12 Hz flicker of still body parts
+    (planted feet, head, the free hand). The blend weight is widened by hold_s on both sides of fast
+    movement and eased, so a swing is never cut at its start or end. A zero-lag version of the
+    One-Euro idea (its cutoff also rises with speed)."""
+    from scipy.ndimage import maximum_filter1d, uniform_filter1d
+
+    hi = lowpass(x, fps, hi_hz)
+    if len(x) < 16:
+        return hi
+    lo = lowpass(x, fps, lo_hz)
+    speed = np.linalg.norm(np.gradient(hi, 1.0 / fps, axis=0), axis=-1)  # F x J
+    w = np.clip((speed - v_lo) / max(v_hi - v_lo, 1e-6), 0.0, 1.0)
+    k = max(1, int(round(hold_s * fps)))
+    w = maximum_filter1d(w, size=2 * k + 1, axis=0, mode="nearest")
+    w = uniform_filter1d(w, size=k + 1, axis=0, mode="nearest")
+    return lo + w[..., None] * (hi - lo)
 
 
 def derivative(x: np.ndarray, fps: float) -> np.ndarray:
@@ -50,12 +75,15 @@ def centre_of_mass(P: np.ndarray) -> np.ndarray:
     return com / tot
 
 
-def series(P_raw: np.ndarray, fps: float, hand: str, cutoff_hz: float | None = None) -> tuple[dict[str, np.ndarray], dict[str, dict], np.ndarray]:
-    """Compute the time series in SCHEMA.md. Returns (series, meta, filtered joints)."""
+def series(P_raw: np.ndarray, fps: float, hand: str, cutoff_hz: float | None = None,
+           adaptive: bool = ADAPTIVE_DEFAULT) -> tuple[dict[str, np.ndarray], dict[str, dict], np.ndarray]:
+    """Compute the time series in SCHEMA.md. Returns (series, meta, filtered joints).
+
+    adaptive: speed-adaptive smoothing (see adaptive_lowpass): cutoff_hz for moving joints, 3 Hz for still ones."""
     if cutoff_hz is None:
         # fast swings: hand speed peaks last ~60-100 ms; keep up to ~12 Hz (capped by frame rate)
         cutoff_hz = min(12.0, 0.2 * fps)
-    P = lowpass(P_raw, fps, cutoff_hz)
+    P = adaptive_lowpass(P_raw, fps, hi_hz=cutoff_hz, lo_hz=min(3.0, cutoff_hz)) if adaptive else lowpass(P_raw, fps, cutoff_hz)
     V = derivative(P, fps)
     A = derivative(V, fps)
     I = S.IDX

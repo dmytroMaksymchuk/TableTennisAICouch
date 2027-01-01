@@ -1,0 +1,207 @@
+{
+  "_about": {
+    "what": "DRAFT elite/advanced reference profile from published lab studies, keyed by src/motion3d/strokes.py METRIC_INFO. Numbers only (no motion). Not yet wired into references.py.",
+    "date": "2027-01-01",
+    "rules": [
+      "Every number was read from the cited source. Most were first read by the earlier literature pass (references/literature.yaml). This pass re-checked Xia 2020 Tables 2-3, Bankosz & Winiarski 2018 Table 2 and Bankosz et al. 2020 IJERPH Tables 1-2 against the papers and found them identical.",
+      "Conversions: elbow_angle = 180 - published elbow flexion. Seconds = published ms / 1000. Zhang & Shi 2008 phase times = total time x published percentage; this pass computed them, they are not printed in the paper.",
+      "'primary' is the entry closest to our metric definition and to adult male elite/advanced players. 'alternatives' lists other studies. Use the spread of means across studies as the realistic band, not the primary SD alone.",
+      "level follows references/literature.yaml: elite = national team / top national ranking; advanced = national level I-II / Division I collegiate. No study here measured current world top-50 players."
+    ],
+    "measurement_caveats": {
+      "optical": "Marker mocap at 100-500 Hz (Vicon, Qualisys, BTS). Closest to the truth, but 100 Hz under-samples racket peaks.",
+      "imu": "Noraxon myoMOTION IMU suits at up to 100 Hz (Bankosz group). Joint angles and hand speeds from IMU models differ systematically from optical ones. Hand acceleration is a raw accelerometer value.",
+      "racket_point": "Racket speed depends on which point is tracked: tip/edge gives about 17-20 m/s, centroid gives about 13-15 m/s. Our peak_racket_speed tracks the blade centre in video, so compare it with centre/contact values first.",
+      "ours": "Our values come from monocular 3D at 60 fps. See ACCURACY.md for the uncertainty table: treat angle comparisons as bands of at least 15-20 deg."
+    }
+  },
+  "forehand": {
+    "peak_racket_speed": {
+      "primary": {"mean": 18.62, "sd": 1.51, "n": 18, "unit": "m/s", "level": "advanced", "level_label": "male, Chinese national level I/II, shakehand",
+        "source": "Xia R, Dai B, Fu W, Gu N, Wu Y (2020). J Sports Sci Med 19(4):637-644, Table 2", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628",
+        "method": "10-camera Vicon 100 Hz, 3 racket markers; peak racket resultant velocity (impact proxy); vs topspin ball",
+        "note": "vs backspin 18.76 +/- 1.52. Resultant speed of a racket marker, probably higher than the blade centre."},
+      "alternatives": [
+        {"mean": 19.4, "sd": 1.0, "n": 9, "level": "advanced", "source": "Iino & Kojima 2008/2009 (ISBS 2008 Table 1; J Sports Sci 27:1311)", "url": "https://ojs.ub.uni-konstanz.de/cpa/article/view/1984", "note": "racket point at impact, 200 fps video, vs light backspin; intermediate group 17.9 +/- 2.4"},
+        {"mean": 14.53, "sd": 1.04, "n": 10, "level": "elite", "source": "Bankosz & Winiarski 2018, J Sports Sci Med 17:330, Table 2 (FH2)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751", "note": "female juniors, top-16 Poland; racket speed AT CONTACT, BTS 120 Hz; VRmax 14.63 +/- 1.08"},
+        {"mean": 13.94, "sd": 0.67, "n": 10, "level": "advanced", "source": "Malagoli Lanzoni et al. 2021, Appl Sci 11:5178", "url": "https://www.mdpi.com/2076-3417/11/11/5178", "note": "racket CENTRE (centroid of 5 edge markers), 500 Hz, cross-court; best match to our blade-centre tracking"},
+        {"mean": 13.67, "sd": 0.90, "n": 8, "level": "advanced", "source": "Mao et al. 2023, Appl Sci 13:8119", "url": "https://www.mdpi.com/2076-3417/13/14/8119", "note": "vs topspin; vs backspin 14.83 +/- 1.55; 5-marker racket model, 200 Hz"},
+        {"mean": 11.73, "sd": null, "n": 1, "level": "elite", "source": "Zhang H, Shi Y (2008). Kinematics of forehand attack on accelerated loop techniques in table tennis - a case study. ISBS Proceedings Archive", "url": "https://ojs.ub.uni-konstanz.de/cpa/article/view/2218", "note": "forehand ATTACK (counter-hit) against a loop, not a topspin; 1 of 2 Chinese elite players; 500 fps video"}
+      ],
+      "band_of_means": [13.67, 19.6],
+      "band_note": "Upper end is Iino & Kojima vs heavy backspin (19.6 +/- 1.1, n=9). The counter-hit case study (11.73) is left out of the band."
+    },
+    "peak_hand_accel": {
+      "primary": {"mean": 210.69, "sd": 15.77, "n": 6, "unit": "m/s^2", "level": "elite", "level_label": "men, national team",
+        "source": "Bankosz Z, Winiarski S, Malagoli Lanzoni I (2020). IJERPH 17(16):5742, Table 1", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/",
+        "method": "Noraxon myoMOTION IMU on the hand, maximum in the forward swing; vs backspin", "note": "women 164.69 +/- 18.15. An IMU accelerometer value: ours is differentiated from video positions (see LIT_MAP note)."},
+      "alternatives": [
+        {"mean": 149.2, "sd": 8.6, "n": 7, "level": "elite", "source": "Bankosz & Winiarski 2020, Appl Bionics Biomech 2020:8413948", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/", "note": "AT CONTACT (not the peak), top-10 Polish senior men"}
+      ]
+    },
+    "backswing_time": {
+      "primary": {"mean": 0.39, "sd": 0.06, "n": 5, "unit": "s", "level": "elite", "level_label": "China National Level I",
+        "source": "He Y, Lyu X, Sun D, Baker JS, Gu Y (2021). PeerJ 9:e10841", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7958893",
+        "method": "8-camera Vicon 100 Hz; neutral position -> backswing end", "note": "Level II: 0.45 +/- 0.05 (p=0.004): better players had a SHORTER backswing."},
+      "alternatives": [
+        {"mean": 0.4, "sd": 0.1, "n": 12, "level": "elite", "source": "He et al. 2020, J Sports Sci Med 19:522", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7429436", "note": "National Division I, diagonal forehand loop"},
+        {"mean": 0.5, "sd": 0.1, "n": 7, "level": "elite", "source": "Bankosz & Winiarski 2020, Appl Bionics Biomech 2020:8413948", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/", "note": "ready -> backswing end, IMU, robot balls every 1.4 s; published to 0.1 s"},
+        {"values": [0.487, 0.632], "n": 2, "level": "elite", "source": "Zhang & Shi 2008 (ISBS)", "url": "https://ojs.ub.uni-konstanz.de/cpa/article/view/2218", "note": "'drawing phase' = 62.9% of 0.774 s and 71.2% of 0.887 s (computed here); forehand attack against a loop"}
+      ]
+    },
+    "forward_swing_time": {
+      "primary": {"mean": 0.11, "sd": 0.01, "n": 18, "unit": "s", "level": "advanced", "level_label": "male, Chinese national level I/II, shakehand",
+        "source": "Xia et al. 2020, J Sports Sci Med 19:637, Table 2", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628",
+        "method": "most backward racket position -> peak racket velocity, Vicon 100 Hz", "note": "vs backspin 0.11 +/- 0.02; penhold 0.14. Same definition as ours (backswing end -> contact)."},
+      "alternatives": [
+        {"mean": 0.1, "sd": null, "n": 7, "level": "elite", "source": "Bankosz & Winiarski 2020, Appl Bionics Biomech 2020:8413948", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/", "note": "backswing end -> contact, IMU + piezo contact sensor, published to 0.1 s"},
+        {"range": [0.12, 0.15], "n": 10, "level": "elite", "source": "Bankosz & Winiarski 2018, J Sports Sci Med 17:330, Table 1", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751", "note": "time to contact (tVRcont), range over the FH and BH conditions, female juniors"},
+        {"values": [0.115, 0.093], "n": 2, "level": "elite", "source": "Zhang & Shi 2008 (ISBS)", "url": "https://ojs.ub.uni-konstanz.de/cpa/article/view/2218", "note": "'swing impact phase' = 14.9% / 10.5% of total (computed here)"}
+      ]
+    },
+    "follow_through_time": {
+      "primary": {"mean": 0.2, "sd": null, "n": 7, "unit": "s", "level": "elite", "level_label": "top-10 Polish senior men",
+        "source": "Bankosz & Winiarski 2020, Appl Bionics Biomech 2020:8413948", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/",
+        "method": "contact -> end of forward movement, IMU; published as 0.2 +/- 0.0 s (rounded to 0.1 s)", "note": "Only rough: the SD is lost to rounding."},
+      "alternatives": [
+        {"values": [0.172, 0.162], "n": 2, "level": "elite", "source": "Zhang & Shi 2008 (ISBS)", "url": "https://ojs.ub.uni-konstanz.de/cpa/article/view/2218", "note": "22.2% / 18.3% of total (computed here)"}
+      ]
+    },
+    "forward_path_length": {
+      "primary": {"mean": 1.36, "sd": 0.31, "n": 8, "unit": "m", "level": "advanced", "level_label": "male college, national level-1",
+        "source": "Mao et al. 2023, Appl Sci 13:8119", "url": "https://www.mdpi.com/2076-3417/13/14/8119",
+        "method": "RACKET path length in the forward swing, Qualisys 200 Hz; vs topspin", "note": "vs backspin 1.54 +/- 0.29. This is the racket path, which is longer than our hand (knuckle) path. Use it only as an upper reference."},
+      "alternatives": [
+        {"values": [0.83], "n": 2, "level": "elite", "source": "Zhang & Shi 2008 (ISBS)", "url": "https://ojs.ub.uni-konstanz.de/cpa/article/view/2218", "note": "bat distance in the swing-impact phase = 28.9% of about 2.88 m (computed here); forehand attack"}
+      ]
+    },
+    "contact_height": {
+      "primary": {"mean": 1.08, "sd": 0.05, "n": 10, "unit": "m", "level": "advanced", "level_label": "national level male, top-200 Italy",
+        "source": "Malagoli Lanzoni et al. 2021, Appl Sci 11:5178", "url": "https://www.mdpi.com/2076-3417/11/11/5178",
+        "method": "height of racket CENTRE at max racket velocity, 500 Hz", "note": "This is racket centre height, not hand height. It also depends on player height and on the incoming ball."}
+    },
+    "elbow_angle_contact": {
+      "primary": {"mean": 120.9, "sd": 14.74, "n": 18, "unit": "deg", "level": "advanced", "level_label": "male, Chinese national level I/II",
+        "source": "Xia et al. 2020, Table 2 (elbow flexion 59.09 at impact proxy)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628",
+        "method": "Vicon 100 Hz, Cardan angles; 180 - flexion", "note": "At initiation the flexion is 55.73: in the forehand the elbow angle barely changes during the forward swing."},
+      "alternatives": [
+        {"mean": 136.3, "sd": 15.3, "n": 7, "level": "elite", "source": "Bankosz & Winiarski 2020, Appl Bionics Biomech (flexion 43.7 at contact)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/", "note": "IMU"}
+      ]
+    },
+    "elbow_angle_backswing": {
+      "primary": {"mean": 124.3, "sd": 15.11, "n": 18, "unit": "deg", "level": "advanced", "level_label": "male, Chinese national level I/II",
+        "source": "Xia et al. 2020, Table 2 (elbow flexion 55.73 at stroke initiation)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628",
+        "method": "Vicon 100 Hz; 180 - flexion", "note": ""},
+      "alternatives": [
+        {"mean": 132.4, "sd": 20.9, "n": 7, "level": "elite", "source": "Bankosz & Winiarski 2020, Appl Bionics Biomech (flexion 47.6 at backswing)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/", "note": "IMU"},
+        {"mean": 152.7, "sd": 24.32, "n": 6, "level": "elite", "source": "Bankosz et al. 2020, IJERPH 17:5742, Table 1 (men, right elbow flexion 27.33 at backswing)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/", "note": "IMU; women flexion 46.83 +/- 36.81"}
+      ]
+    },
+    "x_factor_max": {
+      "primary": {"mean": 19.86, "sd": 11.76, "n": 18, "unit": "deg", "level": "advanced", "level_label": "male, Chinese national level I/II",
+        "source": "Xia et al. 2020, Table 2 (trunk right rotation at initiation, thorax relative to pelvis)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628",
+        "method": "Cardan angle, middle-upper trunk vs pelvis, at the most backward racket position", "note": "This is the separation at backswing end, a lower bound on the maximum. It falls to 5.99 at the impact proxy."},
+      "alternatives": [
+        {"mean": 20.10, "sd": 2.91, "n": 16, "level": "advanced", "source": "He et al. 2023, Front Bioeng Biotechnol 11:1185177", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10315575/", "note": "lumbar axial rotation RANGE over the stroke (cross-court), OpenSim"}
+      ]
+    },
+    "pelvis_rotation": {
+      "primary": {"mean": 75.96, "sd": 5.64, "n": 16, "unit": "deg", "level": "advanced", "level_label": "national-one level male",
+        "source": "He et al. 2023, Front Bioeng Biotechnol 11:1185177", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10315575/",
+        "method": "pelvis axial rotation RANGE over the whole stroke (backswing + forward), cross-court, OpenSim", "note": "Long-line: 53.26 +/- 4.65. Our metric covers the forward swing only, so expect ours to be smaller. Treat this as an upper bound."}
+    },
+    "peak_pelvis_angvel": {
+      "primary": {"mean": 392.45, "sd": 132.87, "n": 10, "unit": "deg/s", "level": "elite", "level_label": "female juniors, top-16 Poland",
+        "source": "Bankosz & Winiarski 2018, J Sports Sci Med 17:330, Table 2 (FH3 heavy topspin)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751",
+        "method": "BTS Smart-E 120 Hz markers, peak pelvis rotation velocity", "note": "FH2 (vs backspin) 312.21 +/- 145.29; FH1 320.63 +/- 95.27. Female juniors, so adult men are likely higher."}
+    },
+    "peak_trunk_angvel": {
+      "primary": {"mean": 579.01, "sd": 154.14, "n": 10, "unit": "deg/s", "level": "elite", "level_label": "female juniors, top-16 Poland",
+        "source": "Bankosz & Winiarski 2018, Table 2 (FH3, shoulder-girdle rotation)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751",
+        "method": "BTS 120 Hz", "note": "FH2 520.62 +/- 232.83; FH1 513.31 +/- 97.36"}
+    },
+    "knee_flexion_backswing": {
+      "primary": {"mean": 45.4, "sd": 10.9, "n": 12, "unit": "deg", "level": "elite", "level_label": "National Division I, male",
+        "source": "He et al. 2020, J Sports Sci Med 19:522", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7429436",
+        "method": "Vicon 100 Hz, at backswing end, diagonal loop", "note": "Straight shot 44.8 +/- 11.7. Studies disagree on whether better players bend more."},
+      "alternatives": [
+        {"mean": 41.15, "sd": 8.83, "n": 5, "level": "elite", "source": "He et al. 2021, PeerJ 9:e10841", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7958893", "note": "Level II bent MORE: 58.80"},
+        {"mean": 30.30, "sd": 5.34, "n": 10, "level": "elite", "source": "Zhu et al. 2023, Healthcare 11:1216", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10177840/", "note": "OpenSim; NL2 bent LESS: 20.83"},
+        {"mean": 64.16, "sd": 13.92, "n": 6, "level": "elite", "source": "Bankosz et al. 2020, IJERPH 17:5742", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/", "note": "IMU, right knee, men"},
+        {"mean": 51.9, "sd": 14.3, "n": 7, "level": "elite", "source": "Bankosz & Winiarski 2020, Appl Bionics Biomech", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/", "note": "IMU, right knee"}
+      ],
+      "band_of_means": [30.3, 64.16]
+    }
+  },
+  "backhand": {
+    "peak_racket_speed": {
+      "primary": {"mean": 17.04, "sd": 1.37, "n": 18, "unit": "m/s", "level": "advanced", "level_label": "male, Chinese national level I/II, shakehand",
+        "source": "Xia et al. 2020, Table 3", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628",
+        "method": "Vicon 100 Hz, peak racket resultant velocity, vs topspin", "note": "vs backspin 17.86 +/- 1.36; penhold much lower (14.55)"},
+      "alternatives": [
+        {"mean": 13.02, "sd": 1.42, "n": 10, "level": "elite", "source": "Bankosz & Winiarski 2018, Table 2 (BH2, at contact)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751", "note": "VRmax 14.09 +/- 1.32; female juniors"}
+      ],
+      "band_of_means": [13.02, 17.86]
+    },
+    "peak_hand_accel": {
+      "primary": {"mean": 194.79, "sd": 19.30, "n": 6, "unit": "m/s^2", "level": "elite", "level_label": "men, national team",
+        "source": "Bankosz et al. 2020, IJERPH 17:5742, Table 2", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/",
+        "method": "IMU", "note": "women 173.05 +/- 23.82"}
+    },
+    "forward_swing_time": {
+      "primary": {"mean": 0.13, "sd": 0.02, "n": 18, "unit": "s", "level": "advanced", "level_label": "male, Chinese national level I/II, shakehand",
+        "source": "Xia et al. 2020, Table 3", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628",
+        "method": "most backward racket position -> peak racket velocity", "note": "vs backspin 0.13 +/- 0.03"}
+    },
+    "elbow_angle_contact": {
+      "primary": {"mean": 124.6, "sd": 9.39, "n": 18, "unit": "deg", "level": "advanced", "level_label": "male, Chinese national level I/II",
+        "source": "Xia et al. 2020, Table 3 (flexion 55.43)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628",
+        "method": "Vicon 100 Hz; 180 - flexion", "note": ""},
+      "alternatives": [
+        {"mean": 104.75, "sd": 15.21, "n": 8, "level": "elite", "source": "Xing et al. 2022, IJERPH 19:5146, Table 2 (flexion 75.25)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9102447", "note": "female national level-I, cross-court, Qualisys 200 Hz"}
+      ]
+    },
+    "elbow_angle_backswing": {
+      "primary": {"mean": 96.8, "sd": 5.73, "n": 18, "unit": "deg", "level": "advanced", "level_label": "male, Chinese national level I/II",
+        "source": "Xia et al. 2020, Table 3 (flexion 83.23 at initiation)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628",
+        "method": "Vicon 100 Hz", "note": "The backhand elbow extends by about 28 deg in the forward swing; the forehand elbow hardly changes."},
+      "alternatives": [
+        {"mean": 77.45, "sd": 12.63, "n": 8, "level": "elite", "source": "Xing et al. 2022 (flexion 102.55 at lowest CoG)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9102447", "note": "female"},
+        {"mean": 120.1, "sd": 12.35, "n": 6, "level": "elite", "source": "Bankosz et al. 2020, IJERPH, Table 2 (flexion 59.90 at backswing)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/", "note": "IMU, men"}
+      ]
+    },
+    "x_factor_max": {
+      "primary": {"mean": 17.83, "sd": 6.55, "n": 18, "unit": "deg", "level": "advanced", "level_label": "male, Chinese national level I/II",
+        "source": "Xia et al. 2020, Table 3 (trunk left rotation at initiation)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628",
+        "method": "thorax vs pelvis Cardan angle at backswing end", "note": "Falls to 7.31 at the impact proxy."},
+      "alternatives": [
+        {"mean": 11.01, "sd": 7.93, "n": 8, "level": "elite", "source": "Xing et al. 2022", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9102447", "note": "thorax-pelvis angle AT IMPACT; at backswing end 5.11 +/- 6.51 (female)"}
+      ]
+    },
+    "peak_pelvis_angvel": {
+      "primary": {"mean": 90.31, "sd": 59.61, "n": 10, "unit": "deg/s", "level": "elite", "level_label": "female juniors, top-16 Poland",
+        "source": "Bankosz & Winiarski 2018, Table 2 (BH2)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751",
+        "method": "BTS 120 Hz", "note": "BH3 136.16 +/- 142.21; BH1 81.72 +/- 58.40. The backhand uses little hip rotation."}
+    },
+    "peak_trunk_angvel": {
+      "primary": {"mean": 145.15, "sd": 70.65, "n": 10, "unit": "deg/s", "level": "elite", "level_label": "female juniors, top-16 Poland",
+        "source": "Bankosz & Winiarski 2018, Table 2 (BH2)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5950751",
+        "method": "BTS 120 Hz", "note": "BH1 114.52, BH3 129.49"}
+    },
+    "knee_flexion_backswing": {
+      "primary": {"mean": 74.12, "sd": 11.27, "n": 6, "unit": "deg", "level": "elite", "level_label": "men, national team",
+        "source": "Bankosz et al. 2020, IJERPH 17:5742, Table 2 (right knee at backswing)", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/",
+        "method": "IMU", "note": "women 59.82 +/- 7.18"},
+      "alternatives": [
+        {"mean": 40.24, "sd": 6.24, "n": 10, "level": "elite", "source": "Wang et al. 2018, J Hum Kinet 64:25", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6231340", "note": "at the START of the backswing (Vicon 200 Hz); amateurs 19.90 +/- 3.18"}
+      ]
+    }
+  },
+  "not_in_METRIC_INFO_but_useful": [
+    {"stroke": "forehand", "quantity": "time racket reaches 25% of impact speed, relative to impact", "mean": -94, "sd": 20, "unit": "ms", "n": 9, "level": "advanced", "source": "Iino & Kojima 2008/2009", "url": "https://ojs.ub.uni-konstanz.de/cpa/article/view/1984", "note": "Intermediate players: -113 +/- 13. This is the only timing anchor for the acceleration phase."},
+    {"stroke": "forehand", "quantity": "shoulder internal rotation angular velocity at impact", "mean": 1096.6, "sd": 237.8, "unit": "deg/s", "n": 18, "level": "advanced", "source": "Xia et al. 2020, Table 2", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628", "note": "Cannot be resolved at 60 fps."},
+    {"stroke": "forehand", "quantity": "peak hand linear speed (IMU model)", "mean": 5.5, "range": [4.4, 6.2], "unit": "m/s", "n": 8, "level": "advanced", "source": "Bankosz & Winiarski 2025, J Sports Sci Med 24:311", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12131138/", "note": "Median (IQR). The IMU body model gives hand speeds far below optical racket speeds. Do NOT compare with our peak_hand_speed."},
+    {"stroke": "backhand", "quantity": "peak hand linear speed (IMU model)", "mean": 7.6, "range": [6.3, 9.7], "unit": "m/s", "n": 8, "level": "advanced", "source": "Bankosz & Winiarski 2025", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12131138/", "note": "Same caveat."}
+  ],
+  "no_published_value_found": ["peak_hand_speed (optical)", "trunk_rotation (world-frame shoulder-line turn, forward swing)", "t_pelvis_peak", "t_trunk_peak", "t_elbow_peak", "knee_flexion_min_backswing", "com_shift_forward_swing", "com_drop", "trunk_lean_contact", "contact_in_front", "contact_side", "racket_detected_fraction (not a technique metric)", "backhand backswing_time / follow_through_time / forward_path_length / contact_height"]
+}

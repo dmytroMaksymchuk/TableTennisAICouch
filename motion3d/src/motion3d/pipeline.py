@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+import gzip
 import math
+import shutil
+import threading
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -15,6 +19,7 @@ from . import kinematics as K
 from . import racket as RK
 from . import skeleton as S
 from . import strokes as ST
+from . import thumbs as TH
 from .pose import PoseTrack, extract
 from .uncertainty import metric_uncertainty
 from .video import normalize, probe
@@ -46,16 +51,35 @@ def _bone_cv(P: np.ndarray, valid: np.ndarray) -> float:
     return float(np.median(bl.std(1) / np.maximum(bl.mean(1), 1e-6)))
 
 
+def write_result(job_dir: Path, result: dict) -> None:
+    """result.json plus a gzip copy next to it (the server sends that one: ~3.5x smaller)."""
+    raw = json.dumps(result, separators=(",", ":")).encode()
+    (job_dir / "result.json").write_bytes(raw)
+    tmp = job_dir / f"result.json.gz.{threading.get_ident()}.tmp"
+    tmp.write_bytes(gzip.compress(raw, compresslevel=6, mtime=0))
+    tmp.replace(job_dir / "result.json.gz")  # written after result.json, so the server sees it as fresh
+
+
 def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, handedness: str = "auto",
             focal_px: float | None = None, progress: Progress | None = None, device: str = "cuda",
             fit_iters: int = 1500, depth_source: str = "motionbert", racket: bool = True) -> dict:
     prog = progress or (lambda s, p: None)
+    timings: dict[str, float] = {}  # wall seconds per stage, saved in result["timings"]
+    t_all = t_stage = time.perf_counter()
+
+    def lap(name: str) -> None:
+        nonlocal t_stage
+        now = time.perf_counter()
+        timings[name] = round(timings.get(name, 0.0) + now - t_stage, 2)
+        t_stage = now
+
     job_dir.mkdir(parents=True, exist_ok=True)
     vid = job_dir / "video.mp4"
     if src_video is not None and not vid.exists():
         prog("Converting video", 0.01)
         normalize(src_video, vid)
     info = probe(vid)
+    lap("video")
 
     pose_path = job_dir / "pose.npz"
     if pose_path.exists():
@@ -65,10 +89,12 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
             prog(f"Finding the body: frame {i}/{n}", 0.03 + 0.62 * i / max(n, 1))
         track = extract(vid, device=device, progress=pp)
         track.save(pose_path)
+    lap("pose")
 
     prog("Fitting 3D skeleton", 0.66)
     fitres = FT.fit(track, height_m=height_m, focal_px=focal_px, device=device, iters=fit_iters, depth_source=depth_source,
                     progress=lambda i, n: prog("Fitting 3D skeleton", 0.66 + 0.24 * i / n))
+    lap("fit")
     fps = track.fps
     P_raw = fitres.joints_world
     valid = fitres.valid
@@ -85,8 +111,9 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
     found = ST.find_strokes(ser["hand_speed"], fps, valid, hand_vel=K.derivative(P[:, hidx], fps), hand_pos=P[:, hidx])
     strokes = []
     n_turns = 0
-    for fr in found:
-        mets = ST.stroke_metrics(P, ser, fr, fps, hand)
+    for k_fr, fr in enumerate(found):
+        nxt = found[k_fr + 1]["start"] if k_fr + 1 < len(found) else None
+        mets = ST.stroke_metrics(P, ser, fr, fps, hand, height_m=height_m, next_start=nxt)
         if abs(mets.get("pelvis_rotation", 0.0)) > MAX_STROKE_TURN_DEG:  # whole body turning round (walking off), not a swing
             n_turns += 1
             continue
@@ -98,17 +125,27 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
                             "uncertainty": metric_uncertainty(k, v)} for k, v in mets.items()},
         })
 
+    lap("strokes")
     # racket head (experimental): colour tracking of the blade around each contact
     rk = None
+    # stroke thumbnails (GET /api/jobs/{id}/thumbs/{frame}.jpg) from frames the racket stage decodes anyway
+    thumb_frames = {math.floor(s["ball_contact_frame"] + 0.5) for s in strokes} | \
+        {s["frames"][k] for s in strokes for k in ("start", "backswing_end", "contact", "end")}
+    shutil.rmtree(job_dir / "thumbs", ignore_errors=True)  # a re-analysis may move the crops
+
+    def thumb_hook(t, img):
+        TH.save_from_frame(job_dir, t, img, track.kp2d, track.score, track.valid, track.bbox)
     if racket and strokes:
         try:
             rk = RK.track_racket(vid, track.kp2d, track.score, fitres.joints_cam, fitres.R_world, fitres.origin_cam,
                                  fitres.focal_px, fps, track.width, track.height, strokes, hand,
-                                 progress=lambda i, n: prog(f"Tracking the racket: swing {i}/{n}", 0.93 + 0.06 * i / n))
+                                 progress=lambda i, n: prog(f"Tracking the racket: swing {i}/{n}", 0.93 + 0.06 * i / n),
+                                 frame_hook=thumb_hook, hook_frames=thumb_frames)
             ser["racket_speed"] = rk.speed
             meta["racket_speed"] = {"label": "Racket head speed (experimental)", "unit": "m/s", "group": "speed"}
         except Exception as e:  # never fail the analysis because of the racket
             log.warning("racket tracking failed: %s", e)
+    lap("racket")
     for s in strokes:
         r = rk.per_stroke.get(s["id"]) if rk else None
         det = r["racket_detected_fraction"] if r else None
@@ -117,6 +154,10 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
             s["metrics"][k] = {"label": ST.METRIC_INFO[k][0], "unit": ST.METRIC_INFO[k][1], "help": ST.METRIC_INFO[k][2],
                                "value": round(float(val), 4) if val is not None and np.isfinite(val) else None,
                                "uncertainty": metric_uncertainty(k, val)}
+
+    # per-stroke trust (0..1): playing-arm keypoint confidence, tracking, racket seen, partial / unusual swings
+    arm = [S.WB_INDEX[S.IDX[f"{'r' if hand == 'right' else 'l'}_{j}"]] for j in ("shoulder", "elbow", "wrist", "hand_mid")]
+    ST.stroke_quality(strokes, track.score[:, arm].mean(1), valid, fps)
 
     by_type: dict[str, dict] = {}
     for typ in sorted({s["type"] for s in strokes}):
@@ -166,7 +207,7 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
                      "bone_lengths_m": {k: round(v, 3) for k, v in fitres.bone_lengths.items()}},
         "frames": {"t": _r(t, 4), "valid": valid.tolist()},
         "pose3d": _r(P, 3),
-        "pose2d": _r(np.concatenate([fitres.kp2d, fitres.score[..., None]], -1), 1),
+        "pose2d": _r(np.concatenate([fitres.kp2d if fitres.kp2d_display is None else fitres.kp2d_display, fitres.score[..., None]], -1), 1),
         "series": series_json,
         "series_meta": meta,
         "strokes": strokes,
@@ -186,6 +227,12 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         if q is not None:
             canon.setdefault(s["type"], []).append(q)
     np.savez_compressed(job_dir / "canonical.npz", **{k: np.stack(v) for k, v in canon.items()})
-    (job_dir / "result.json").write_text(json.dumps(result, separators=(",", ":")))
+    lap("measure")
+    result["timings"] = timings | {"total": round(time.perf_counter() - t_all, 2)}  # up to here; timings.json adds "write"
+    write_result(job_dir, result)
+    lap("write")
+    timings["total"] = round(time.perf_counter() - t_all, 2)
+    (job_dir / "timings.json").write_text(json.dumps(timings))
+    log.info("timings (s): %s", timings)
     prog("Done", 1.0)
     return result

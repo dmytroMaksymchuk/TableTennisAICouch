@@ -7,7 +7,7 @@ Film yourself with one phone, upload the video, and get:
 - every swing found automatically, split into backswing / forward swing / contact / follow-through, labelled forehand or backhand;
 - per-stroke metrics with a ± from the accuracy study, and how consistent you are across strokes;
 - a comparison against published lab studies (numbers with citations) or against any other video you turn into a reference (e.g. a better player, or yourself last month), including a side-by-side 3D "ghost" of the mean stroke;
-- tips that say what to change, why (the mechanics), the evidence from your video and how sure we are.
+- coaching: the top 2-3 things to work on (what we saw with ± errors and which strokes, why it matters, a drill, what good looks like), what is already good, best/weakest stroke; gaps smaller than our measurement error are shown but not coached on (`coaching.py`, targets with citations inside).
 
 Table tennis is the first sport. The motion engine (pose → 3D → kinematics → swing detection) is general; the
 table-tennis parts are the forehand/backhand labelling, the literature mapping and `rules/table_tennis.yaml`.
@@ -28,7 +28,9 @@ uv run motion3d-analyse ..\videos\IMG_6730.MOV --out data\cli\6730 --height 1.80
 ```
 
 First run downloads model weights (~0.4 GB): RTMW3D-x and YOLOX (rtmlib) and MotionBERT (Hugging Face, `walterzhu/MotionBERT`).
-A 45 s 60 fps 1080p clip takes about 3 minutes on an RTX 3070 (pose ~2 min, 3D fit ~30 s).
+A 45 s 60 fps 1080p clip takes about 3 minutes on an RTX 3070 laptop: video conversion ~25 s (skipped when the upload is
+already constant-frame-rate H.264), pose ~1.8 min, 3D fit ~25 s, racket ~40 s; re-analysing with a cached pose takes ~1 min.
+Per-stage seconds are saved in `result.json` (`timings`) and `<job>/timings.json`.
 
 ## Recording tips
 

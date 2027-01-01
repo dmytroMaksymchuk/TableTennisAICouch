@@ -1,0 +1,222 @@
+{
+ "6730": [
+  {
+   "name": "base",
+   "reproj_px": 6.51,
+   "depth_ratio": 0.824,
+   "fit_feet_depth": 5.19,
+   "floor_feet_depth": 4.25,
+   "bones": {
+    "l_thigh": 0.455,
+    "l_shank": 0.444,
+    "l_torso": 0.466,
+    "hip_width": 0.292,
+    "shoulder_width": 0.38,
+    "l_upper_arm": 0.259,
+    "l_forearm": 0.285
+   },
+   "dy_fit_minus_kp": {
+    "l_shoulder": 28.3,
+    "r_shoulder": 19.2,
+    "l_hip": -1.0,
+    "r_hip": -0.7,
+    "l_ankle": -12.6,
+    "r_ankle": -21.7,
+    "l_heel": -4.3,
+    "r_heel": -26.8,
+    "nose": 0.3
+   }
+  },
+  {
+   "name": "no_depth",
+   "reproj_px": 1.35,
+   "depth_ratio": 0.854,
+   "fit_feet_depth": 4.92,
+   "floor_feet_depth": 4.2,
+   "bones": {
+    "l_thigh": 0.432,
+    "l_shank": 0.423,
+    "l_torso": 0.509,
+    "hip_width": 0.271,
+    "shoulder_width": 0.397,
+    "l_upper_arm": 0.312,
+    "l_forearm": 0.292
+   },
+   "dy_fit_minus_kp": {
+    "l_shoulder": 9.6,
+    "r_shoulder": 2.7,
+    "l_hip": -0.5,
+    "r_hip": -0.3,
+    "l_ankle": -0.3,
+    "r_ankle": -1.4,
+    "l_heel": -0.2,
+    "r_heel": -2.2,
+    "nose": 0.1
+   }
+  },
+  {
+   "name": "kp_fractions",
+   "reproj_px": 6.61,
+   "depth_ratio": 0.856,
+   "fit_feet_depth": 5.01,
+   "floor_feet_depth": 4.27,
+   "bones": {
+    "l_thigh": 0.439,
+    "l_shank": 0.424,
+    "l_torso": 0.451,
+    "hip_width": 0.284,
+    "shoulder_width": 0.368,
+    "l_upper_arm": 0.251,
+    "l_forearm": 0.275
+   },
+   "dy_fit_minus_kp": {
+    "l_shoulder": 28.2,
+    "r_shoulder": 19.0,
+    "l_hip": -0.9,
+    "r_hip": -0.7,
+    "l_ankle": -14.3,
+    "r_ankle": -23.5,
+    "l_heel": -4.7,
+    "r_heel": -27.4,
+    "nose": 0.4
+   }
+  },
+  {
+   "name": "kp_fractions_no_depth",
+   "reproj_px": 1.28,
+   "depth_ratio": 0.886,
+   "fit_feet_depth": 4.79,
+   "floor_feet_depth": 4.24,
+   "bones": {
+    "l_thigh": 0.417,
+    "l_shank": 0.403,
+    "l_torso": 0.493,
+    "hip_width": 0.265,
+    "shoulder_width": 0.388,
+    "l_upper_arm": 0.305,
+    "l_forearm": 0.285
+   },
+   "dy_fit_minus_kp": {
+    "l_shoulder": 9.3,
+    "r_shoulder": 2.6,
+    "l_hip": -0.5,
+    "r_hip": -0.1,
+    "l_ankle": -0.5,
+    "r_ankle": -1.8,
+    "l_heel": -0.1,
+    "r_heel": -2.2,
+    "nose": 0.1
+   }
+  }
+ ],
+ "6731": [
+  {
+   "name": "base",
+   "reproj_px": 6.23,
+   "depth_ratio": 0.826,
+   "fit_feet_depth": 4.93,
+   "floor_feet_depth": 4.06,
+   "bones": {
+    "l_thigh": 0.434,
+    "l_shank": 0.46,
+    "l_torso": 0.471,
+    "hip_width": 0.29,
+    "shoulder_width": 0.399,
+    "l_upper_arm": 0.264,
+    "l_forearm": 0.283
+   },
+   "dy_fit_minus_kp": {
+    "l_shoulder": 28.9,
+    "r_shoulder": 15.9,
+    "l_hip": 0.1,
+    "r_hip": -1.1,
+    "l_ankle": -8.7,
+    "r_ankle": -11.8,
+    "l_heel": -4.4,
+    "r_heel": -15.6,
+    "nose": 0.3
+   }
+  },
+  {
+   "name": "no_depth",
+   "reproj_px": 1.4,
+   "depth_ratio": 0.864,
+   "fit_feet_depth": 4.7,
+   "floor_feet_depth": 4.04,
+   "bones": {
+    "l_thigh": 0.436,
+    "l_shank": 0.422,
+    "l_torso": 0.506,
+    "hip_width": 0.271,
+    "shoulder_width": 0.4,
+    "l_upper_arm": 0.318,
+    "l_forearm": 0.291
+   },
+   "dy_fit_minus_kp": {
+    "l_shoulder": 11.3,
+    "r_shoulder": 2.5,
+    "l_hip": -0.2,
+    "r_hip": -0.6,
+    "l_ankle": -0.6,
+    "r_ankle": -1.2,
+    "l_heel": -0.0,
+    "r_heel": -2.3,
+    "nose": 0.1
+   }
+  },
+  {
+   "name": "kp_fractions",
+   "reproj_px": 6.44,
+   "depth_ratio": 0.855,
+   "fit_feet_depth": 4.76,
+   "floor_feet_depth": 4.05,
+   "bones": {
+    "l_thigh": 0.419,
+    "l_shank": 0.439,
+    "l_torso": 0.457,
+    "hip_width": 0.283,
+    "shoulder_width": 0.388,
+    "l_upper_arm": 0.256,
+    "l_forearm": 0.273
+   },
+   "dy_fit_minus_kp": {
+    "l_shoulder": 28.5,
+    "r_shoulder": 15.4,
+    "l_hip": 0.3,
+    "r_hip": -1.0,
+    "l_ankle": -10.4,
+    "r_ankle": -13.6,
+    "l_heel": -4.9,
+    "r_heel": -16.7,
+    "nose": 0.3
+   }
+  },
+  {
+   "name": "kp_fractions_no_depth",
+   "reproj_px": 1.32,
+   "depth_ratio": 0.896,
+   "fit_feet_depth": 4.52,
+   "floor_feet_depth": 4.02,
+   "bones": {
+    "l_thigh": 0.421,
+    "l_shank": 0.403,
+    "l_torso": 0.49,
+    "hip_width": 0.266,
+    "shoulder_width": 0.39,
+    "l_upper_arm": 0.31,
+    "l_forearm": 0.283
+   },
+   "dy_fit_minus_kp": {
+    "l_shoulder": 11.2,
+    "r_shoulder": 2.4,
+    "l_hip": -0.1,
+    "r_hip": -0.4,
+    "l_ankle": -0.9,
+    "r_ankle": -1.6,
+    "l_heel": 0.0,
+    "r_heel": -2.2,
+    "nose": 0.1
+   }
+  }
+ ]
+}

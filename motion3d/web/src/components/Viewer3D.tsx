@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Result } from "../types";
 import type { Clock } from "../util/clock";
-import { playingHandIndex, timeToFrame, trailRange } from "../util/logic";
+import { extrapolateTime, poseAt, timeToFramePos } from "../util/interp";
+import { playingHandIndex, trailRange } from "../util/logic";
 import { SkeletonRig, Stage, Trail, type ViewPreset } from "./stage3d";
 
 export const COLOR_RIGHT = 0xf97316;
@@ -40,17 +41,25 @@ export function Viewer3D({ result, clock }: { result: Result; clock: Clock }) {
     const lh = result.skeleton.joints.indexOf("l_hip"), rh = result.skeleton.joints.indexOf("r_hip");
     const { fps, n_frames } = result.video;
     const times = result.frames.t;
-    let lastF = -1;
-    const draw = () => {
-      const f = timeToFrame(clock.time, fps, Math.min(n_frames, result.pose3d.length), times);
-      if (f === lastF) return;
-      lastF = f;
-      rig.update(result.pose3d[f]);
-      if (lh >= 0 && rh >= 0) {
-        const p = result.pose3d[f];
-        stage.follow((p[lh][0] + p[rh][0]) / 2, (p[lh][2] + p[rh][2]) / 2);
-      }
-      if (hand >= 0) {
+    const nF = Math.min(n_frames, result.pose3d.length);
+    const buf = result.pose3d[0]?.map((p) => p.slice()) ?? [];
+    let lastPos = -1;
+    let lastTrailF = -1;
+    // clock ticks come once per presented video frame; between them (slow motion, 120 Hz screens) the
+    // pose is interpolated at the extrapolated media time so the skeleton moves smoothly
+    let tickTime = clock.time;
+    let tickWall = performance.now();
+    let raf = 0;
+    const draw = (t: number) => {
+      const pos = timeToFramePos(t, fps, nF, times);
+      if (Math.abs(pos - lastPos) < 1e-4) return;
+      lastPos = pos;
+      const f = Math.min(nF - 1, Math.round(pos));
+      const p = poseAt(result.pose3d, result.frames.valid, pos, buf);
+      rig.update(p);
+      if (p && lh >= 0 && rh >= 0) stage.follow((p[lh][0] + p[rh][0]) / 2, (p[lh][2] + p[rh][2]) / 2);
+      if (hand >= 0 && f !== lastTrailF) {
+        lastTrailF = f;
         const [a, b] = trailRange(f, fps, result.strokes, 0.5);
         const pts: number[][] = [];
         for (let k = a; k <= b; k++) if (result.frames.valid[k] !== false) pts.push(result.pose3d[k][hand]);
@@ -59,9 +68,21 @@ export function Viewer3D({ result, clock }: { result: Result; clock: Clock }) {
       setInvalid(result.frames.valid[f] === false);
       stage.render();
     };
-    draw();
-    const unsub = clock.subscribe(draw);
-    return () => { unsub(); stage.dispose(); stageRef.current = null; };
+    const loop = () => {
+      raf = 0;
+      if (!clock.playing) return;
+      draw(extrapolateTime(tickTime, tickWall, performance.now(), clock.rate, true, 1 / fps));
+      raf = requestAnimationFrame(loop);
+    };
+    const onTick = () => {
+      tickTime = clock.time;
+      tickWall = performance.now();
+      draw(tickTime);
+      if (clock.playing && !raf) raf = requestAnimationFrame(loop);
+    };
+    draw(clock.time);
+    const unsub = clock.subscribe(onTick);
+    return () => { unsub(); cancelAnimationFrame(raf); stage.dispose(); stageRef.current = null; };
   }, [result, clock]);
 
   return (

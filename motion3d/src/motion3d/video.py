@@ -49,11 +49,53 @@ def probe(path: Path) -> VideoInfo:
     return VideoInfo(int(s["width"]), int(s["height"]), fps, n, dur or n / fps)
 
 
+def _stream_props(path: Path) -> dict:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+         "stream=codec_name,pix_fmt,width,height,avg_frame_rate,r_frame_rate,start_time:stream_side_data=rotation:stream_tags=rotate",
+         "-of", "json", str(path)], capture_output=True, text=True, check=True)
+    st = json.loads(out.stdout).get("streams", [{}])
+    return st[0] if st else {}
+
+
+def web_ready(path: Path, max_height: int = 1080) -> bool:
+    """Already what normalize() would make (H.264 4:2:0, constant frame rate, upright, small enough)?
+    Then a remux (no re-encode) is enough."""
+    try:
+        return _web_ready(_stream_props(path), max_height)
+    except Exception:
+        return False
+
+
+def _web_ready(s: dict, max_height: int) -> bool:
+    if s.get("codec_name") != "h264" or s.get("pix_fmt") not in ("yuv420p", "yuvj420p"):
+        return False
+    if min(int(s.get("width", 0)), int(s.get("height", 0))) > max_height or not s.get("width"):
+        return False
+    rot = [sd.get("rotation") for sd in s.get("side_data_list", []) if "rotation" in sd]
+    if any(r not in (None, 0, "0") for r in rot) or s.get("tags", {}).get("rotate", "0") not in ("0", 0):
+        return False
+    avg, nom = s.get("avg_frame_rate"), s.get("r_frame_rate")
+    if not avg or avg == "0/0" or Fraction(avg) != Fraction(nom):  # variable frame rate: needs -fps_mode cfr
+        return False
+    if abs(float(s.get("start_time") or 0.0)) > 1e-3:  # offset start / edit list: transcode so t = frame / fps
+        return False
+    return True
+
+
 def normalize(src: Path, dst: Path, max_height: int = 1080) -> VideoInfo:
     """Transcode to H.264 mp4, constant frame rate at the source's rate, upright, <= max_height.
 
     The browser plays this file and the pose stage reads this same file, so frame indices agree.
+    A source that is already like that is only remuxed (stream copy + faststart), which takes a second.
     """
+    if web_ready(src, max_height):
+        try:
+            subprocess.run([_ffmpeg(), "-y", "-v", "error", "-i", str(src), "-map", "0:v:0", "-an", "-c:v", "copy",
+                            "-movflags", "+faststart", str(dst)], check=True)
+            return probe(dst)
+        except subprocess.CalledProcessError:
+            pass  # fall back to a full transcode
     info = probe(src)
     fps = info.fps
     # keep common rates exact (59.94 etc.)

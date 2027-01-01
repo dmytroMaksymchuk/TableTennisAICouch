@@ -6,23 +6,26 @@ import { frameToTime, GROUP_TITLES, groupSeries } from "../util/logic";
 
 const PALETTE = ["#f97316", "#14b8a6", "#8b5cf6", "#eab308", "#ec4899", "#38bdf8", "#84cc16", "#f43f5e"];
 
-export function Charts({ result, clock, stroke }: { result: Result; clock: Clock; stroke: Stroke | null }) {
+export function Charts({ result, clock, stroke, zoom = null }: { result: Result; clock: Clock; stroke: Stroke | null; zoom?: [number, number] | null }) {
   const groups = useMemo(() => groupSeries(result.series, result.series_meta), [result]);
   if (!groups.length) return <p className="muted">No time series in this result.</p>;
   return (
     <div className="charts">
       {groups.map((g) => (
-        <GroupChart key={g.group} result={result} clock={clock} group={g.group} keys={g.keys} stroke={stroke} />
+        <GroupChart key={g.group} result={result} clock={clock} group={g.group} keys={g.keys} stroke={stroke} zoom={zoom} />
       ))}
     </div>
   );
 }
 
-function GroupChart({ result, clock, group, keys, stroke }: { result: Result; clock: Clock; group: SeriesGroup; keys: string[]; stroke: Stroke | null }) {
+function GroupChart({ result, clock, group, keys, stroke, zoom }: { result: Result; clock: Clock; group: SeriesGroup; keys: string[]; stroke: Stroke | null; zoom: [number, number] | null }) {
   const host = useRef<HTMLDivElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const win = useRef<[number, number, number] | null>(null);
+  const moveRef = useRef<() => void>(() => {});
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   const [shown, setShown] = useState<Record<string, boolean>>(() => Object.fromEntries(keys.map((k) => [k, group !== "position" || k !== "com_y"])));
   const [open, setOpen] = useState(group !== "position");
   const meta = result.series_meta;
@@ -81,6 +84,7 @@ function GroupChart({ result, clock, group, keys, stroke }: { result: Result; cl
     };
     const u = new uPlot(opts, data, el);
     plot.current = u;
+    if (zoomRef.current) u.setScale("x", { min: zoomRef.current[0], max: zoomRef.current[1] });
     u.over.addEventListener("click", () => {
       const left = u.cursor.left;
       if (left != null && left >= 0) clock.seek(u.posToVal(left, "x"));
@@ -90,10 +94,12 @@ function GroupChart({ result, clock, group, keys, stroke }: { result: Result; cl
       if (!c) return;
       const x = u.valToPos(clock.time, "x");
       const left = u.over.offsetLeft;
+      c.style.display = x >= 0 && x <= u.over.clientWidth ? "block" : "none";
       c.style.transform = `translateX(${left + x}px)`;
       c.style.top = `${u.over.offsetTop}px`;
       c.style.height = `${u.over.clientHeight}px`;
     };
+    moveRef.current = moveCursor;
     moveCursor();
     const unsub = clock.subscribe(moveCursor);
     const ro = new ResizeObserver(() => { u.setSize({ width: Math.max(200, el.clientWidth), height: 170 }); moveCursor(); });
@@ -104,6 +110,17 @@ function GroupChart({ result, clock, group, keys, stroke }: { result: Result; cl
 
   // stroke highlight changes → redraw
   useEffect(() => { plot.current?.redraw(false, false); }, [stroke]);
+
+  // zoom to the stroke window (or back to the whole clip); y re-fits to the visible range
+  const z0 = zoom?.[0], z1 = zoom?.[1];
+  useEffect(() => {
+    const u = plot.current;
+    if (!u) return;
+    const t = result.frames.t;
+    const [a, b] = z0 != null && z1 != null ? [z0, z1] : [t[0] ?? 0, t[t.length - 1] ?? 1];
+    u.setScale("x", { min: a, max: b });
+    moveRef.current();
+  }, [z0, z1, result]);
 
   const toggle = (k: string, i: number) => {
     const v = !(shown[k] !== false);

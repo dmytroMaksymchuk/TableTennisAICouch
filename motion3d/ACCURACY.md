@@ -324,3 +324,74 @@ the effect on the ± is small). The ball detector (no licence file) is not part 
 
 **Turn-round filter.** A swing candidate with more than 120° of hip turn is the player turning round (e.g. walking
 off), and is dropped. This removed a fake "backhand" at the start of IMG_6730.
+
+## Jitter: where it came from and what changed
+
+Measured on IMG_6730 (cached pose, height 1.80 m), drill frames 240–2500, same code with the fixes switched off
+("before", `work/jitter/run_old.py`) and on ("after", the default). Tools: `work/jitter/` (`jmetrics.py`,
+`run.py`, `final_cmp.py`, `synth_j.py`).
+
+**Source.** The 2D keypoints are fine inside the drill (median 1–3 px above 6 Hz) and MotionBERT's depth for its 17
+joints is smooth (1–3 mm RMS above 6 Hz). The jitter came from the depth of the 12 joints MotionBERT does not have
+(toes, heels, knuckles, ears): their depth is the per-frame RTMW3D offset to the parent joint, which flickers by
+**30–80 mm RMS above 6 Hz**. With the depth weight of 3 the fit followed it, so feet slid and hands wobbled in depth;
+the 12 Hz display filter let most of it through. No left/right swaps were found in this clip; short depth-order flips
+were rare (0–2 per joint pair).
+
+**Changes (defaults).**
+1. `fit.smooth_child_depth`: those child depth offsets are median-filtered (5 frames) and low-passed at 4 Hz before the
+   fit (`fit(child_depth_hz=4.0)`, 0 = old behaviour). The size of the offset is fixed by the bone length and the 2D
+   keypoints anyway; the target only has to say in front / behind.
+2. `kinematics.adaptive_lowpass` (used by `series`, `adaptive=True`): per joint, 12 Hz while the joint moves faster
+   than 1.2 m/s, 3 Hz below 0.4 m/s, blended, widened by 0.12 s around fast movement. Swing peaks are untouched by
+   construction (identical speed peaks and timing on the real clip).
+3. `fit.smooth_2d_display` → `result.pose2d`: low-confidence points and isolated spikes are interpolated, then the same
+   speed-adaptive filter in pixels (near-raw when fast). The fit still uses the raw keypoints.
+4. Viewer (`web/src/util/interp.ts`, `Viewer3D.tsx`): the 3D skeleton is interpolated between analysed frames at the
+   extrapolated media time. The default playback is 0.25×, where the video shows a new frame only every 4 screen
+   refreshes and the skeleton used to step at 15 Hz.
+
+| IMG_6730, display skeleton (`result.pose3d`) | before | after |
+|---|---|---|
+| RMS above 6 Hz, all joints (mm) | 16.4 | 8.1 |
+| … feet / legs / core / head (mm) | 27.9 / 6.3 / 4.6 / 5.3 | 9.7 / 4.9 / 4.1 / 3.7 |
+| … playing hand / free hand (mm) | 17.3 / 18.1 | 12.6 / 7.8 (part of this is the real swing) |
+| planted-foot slide (m/s RMS) | 1.20 | 0.29 |
+| bone-direction flicker (° RMS 2nd diff.) | 7.35 | 3.84 |
+| hand speed flicker when still (m/s per frame) | 0.44 | 0.10 |
+| 2D overlay above 6 Hz, median / RMS (px) | 1.57 / 4.14 | 1.01 / 3.43 |
+| reprojection median (px) | 6.5 | 5.6 |
+| strokes found | 25 | 25 (same contacts ±1 frame) |
+| peak hand speed, 22 drill strokes | — | −0.96 % mean, max 4.1 % on one stroke |
+
+The raw fit output (before the display filter) went from 19.9 to 5.5 mm RMS above 6 Hz and the planted-foot slide
+from 4.3 to 0.39 m/s.
+
+**Synthetic camera grid** (9 MotionBERT placements, `work/jitter/synth_j.py`; truth = the old IMG_6730 result, which
+itself contains the old child-joint jitter, so it slightly favours the old fit). Median error / mean abs error:
+
+| | before | after (child depth 4 Hz + adaptive) |
+|---|---|---|
+| strokes matched / detected (207 true) | 207 / 251 | 207 / 214 (37 fewer false strokes) |
+| MPJPE world / root-relative (m) | 0.188 / 0.138 | 0.178 / 0.127 |
+| peak hand speed (m/s) | +0.06 / 1.42 | −0.24 / 1.48 |
+| forward swing time (s) | −0.017 / 0.071 | −0.034 / 0.079 |
+| backswing time (s) | −0.067 / 0.242 | +0.017 / 0.202 |
+| elbow at contact (°) | +4.5 / 15.5 | +4.6 / 16.5 |
+| trunk rotation (°) | +8.4 / 11.5 | +8.8 / 12.1 |
+| hip rotation (°) | −1.8 / 6.4 | −1.4 / 6.6 |
+| peak hip turn speed (°/s) | +12 / 68 | +8 / 65 |
+| contact height (m) | +0.013 / 0.096 | +0.011 / 0.076 |
+| contact side (m) | +0.059 / 0.103 | +0.057 / 0.087 |
+
+Stroke metrics are within noise of before (some a little better, some a little worse); false strokes and position
+error dropped. The adaptive filter alone leaves peak hand speed, acceleration and contact frames unchanged (one
+backswing start moved 2 frames); its largest effect is
+peak hip turn speed (real clip −5 °/s mean, −18 °/s max; grid bias +11 → +8 °/s); angles move < 1°, positions < 5 mm.
+
+**Tried, not adopted.** Depth weight 1 (with the child smoothing): reprojection 5.4 → 4.5 px on the grid, slightly
+smoother, stroke metrics mixed (hip turn speed bias +11 → +20 °/s); left for the body-scale work. Depth weight 0: 1.3 px
+reprojection but more jitter and +5 % (up to +14 %) peak hand speed. Higher cut-offs for the hand's depth offset (6, 8 Hz)
+did not reduce the single-stroke 4 % peak change and added jitter. Stronger adaptive thresholds (0.6 / 2.0 m/s) smooth
+more but lower peak hip turn speed by ~20 °/s on the real clip. Foot locking: on this drill the feet really shuffle
+(median 0.7 m/s at 2 Hz), so there was little planted time to lock.

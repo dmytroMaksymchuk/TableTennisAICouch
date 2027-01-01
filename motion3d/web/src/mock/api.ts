@@ -4,8 +4,8 @@ import { MOCK_REFERENCES, makeComparison, makeResult } from "./generate";
 
 const now = Date.now();
 const jobs: Job[] = [
-  { id: "mock-demo", label: "Forehand / backhand practice (mock)", created: new Date(now - 3600e3).toISOString(), status: "done", stage: "done", progress: 1, height_m: 1.75, handedness: "auto" },
-  { id: "mock-running", label: "Serve practice (mock, processing)", created: new Date(now - 60e3).toISOString(), status: "running", stage: "2D+depth pose 120/600", progress: 0.2, height_m: 1.8, handedness: "right" },
+  { id: "mock-demo", label: "Forehand / backhand practice (mock)", created: new Date(now - 3600e3).toISOString(), status: "done", stage: "Done", progress: 1, height_m: 1.75, handedness: "auto" },
+  { id: "mock-running", label: "Serve practice (mock, processing)", created: new Date(now - 60e3).toISOString(), status: "running", stage: "Finding the body: frame 120/600", progress: 0.2, height_m: 1.8, handedness: "right" },
   { id: "mock-error", label: "Too dark (mock)", created: new Date(now - 86400e3).toISOString(), status: "error", stage: "pose", progress: 0.35, error: "No person found in 82% of frames. Film with more light and the whole body in view.", height_m: 1.7, handedness: "auto" },
 ];
 const refs: Reference[] = [...MOCK_REFERENCES];
@@ -16,10 +16,10 @@ const delay = <T>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(st
 
 function tick() {
   for (const j of jobs) {
-    if (j.status === "queued") { j.status = "running"; j.stage = "decoding video"; }
+    if (j.status === "queued") { j.status = "running"; j.stage = "Converting video"; }
     else if (j.status === "running") {
-      j.progress = Math.min(1, j.progress + 0.04);
-      j.stage = j.progress < 0.6 ? `2D+depth pose ${Math.round(j.progress * 600)}/600` : j.progress < 0.9 ? "3D fit" : "metrics";
+      j.progress = Math.min(1, j.progress + 0.01);
+      j.stage = j.progress < 0.66 ? `Finding the body: frame ${Math.round(j.progress * 600)}/600` : j.progress < 0.92 ? "Fitting 3D skeleton" : "Measuring motion";
       if (j.progress >= 1) { j.status = "done"; j.stage = "done"; }
     }
   }

@@ -123,5 +123,105 @@
   "abs": 0.0,
   "rel": 0.2,
   "note": "racket prototype: visual check of detections, lifting-choice sensitivity \u00b11 m/s, body scale error carries over (eval/racket/README.md)"
+ },
+ "chain_lag_pelvis_trunk": {
+  "abs": 45.0,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): difference of t_trunk_peak (+-31) and t_pelvis_peak (+-40) with partly shared error"
+ },
+ "trunk_pelvis_speed_ratio": {
+  "abs": 0.0,
+  "rel": 0.19,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): ratio of two ~13% errors"
+ },
+ "t_wrist_peak": {
+  "abs": 25.0,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): like t_elbow_peak (+-28)"
+ },
+ "accel_time_25": {
+  "abs": 35.0,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): hand not racket, 12 Hz filter widens the speed curve (biases long), 60 fps frame = 17 ms"
+ },
+ "swing_up_angle": {
+  "abs": 8.0,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): direction of the filtered hand velocity; depth error tilts it; stroke-to-stroke SD on IMG_6730 ~8.6"
+ },
+ "contact_above_waist": {
+  "abs": 0.08,
+  "rel": 0.036,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): hand and hips share the height error; below contact_height (+-0.107)"
+ },
+ "contact_height_ratio": {
+  "abs": 0.06,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): contact_height +-0.107 m / ~1.75 m, plus height entry error"
+ },
+ "finish_above_shoulder": {
+  "abs": 0.08,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): like contact_above_waist"
+ },
+ "finish_height_ratio": {
+  "abs": 0.06,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): like contact_height_ratio"
+ },
+ "finish_across": {
+  "abs": 0.12,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): sideways/depth direction, like contact_side (+-0.127)"
+ },
+ "weight_rear_backswing": {
+  "abs": 0.1,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): centre of mass (+-0.09 m) over a ~1 m stance; segment-mass model, no force plate"
+ },
+ "weight_finish": {
+  "abs": 0.1,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): as weight_rear_backswing"
+ },
+ "weight_transfer": {
+  "abs": 0.08,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): within-stroke difference, systematic part partly cancels; stroke-to-stroke SD on IMG_6730 0.04"
+ },
+ "stance_width": {
+  "abs": 0.1,
+  "rel": 0.036,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): ankle distance, partly along the camera depth axis"
+ },
+ "stance_width_ratio": {
+  "abs": 0.3,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): stance_width / shoulder width"
+ },
+ "ready_knee_flexion": {
+  "abs": 11.0,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): like knee_flexion_backswing (+-10.6)"
+ },
+ "free_arm_elevation": {
+  "abs": 15.0,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): free arm is often partly hidden behind the body; stroke-to-stroke SD on IMG_6730 18"
+ },
+ "free_hand_speed": {
+  "abs": 0.0,
+  "rel": 0.2,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): like peak_hand_speed but the free hand is less visible"
+ },
+ "recovery_time": {
+  "abs": 0.1,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): position-based event, ~like follow_through_time but longer window"
+ },
+ "elbow_angle_finish": {
+  "abs": 10.0,
+  "rel": 0.0,
+  "note": "GUESS, not measured yet (coaching agent, 2027-01-01): like elbow_angle_backswing (+-9.7)"
  }
 }

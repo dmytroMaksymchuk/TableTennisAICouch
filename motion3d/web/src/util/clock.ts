@@ -48,6 +48,11 @@ export class Clock {
       v.onpause = () => { this.playing = false; this.syncFromVideo(); this.emit(); };
       v.onseeked = () => { if (!this.playing) { this.syncFromVideo(); this.emit(); } };
       v.onended = () => { this.playing = false; this.emit(); };
+      // Backup for the stroke loop when frame callbacks stall (background tab, hidden pane):
+      // timeupdate still fires a few times a second. Only wraps; never moves time otherwise.
+      v.ontimeupdate = () => {
+        if (this.playing && this.loop && (v.currentTime >= this.loop[1] || v.currentTime < this.loop[0] - 0.05)) this.seek(this.loop[0]);
+      };
       if (this.playing) void v.play().catch(() => {});
     }
     if (this.playing) this.startLoops();
@@ -145,7 +150,7 @@ export class Clock {
   dispose() {
     this.stopLoops();
     this.listeners.clear();
-    if (this.video) { this.video.onplay = this.video.onpause = this.video.onseeked = this.video.onended = null; }
+    if (this.video) { this.video.onplay = this.video.onpause = this.video.onseeked = this.video.onended = this.video.ontimeupdate = null; }
   }
 }
 

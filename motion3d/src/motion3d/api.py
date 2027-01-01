@@ -8,19 +8,23 @@ import logging
 import mimetypes
 import queue
 import shutil
+import subprocess
 import threading
+import time
 import traceback
 import uuid
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import compare as C
 from . import references as R
+from . import thumbs as TH
 from .pipeline import analyse
 
 log = logging.getLogger("motion3d.api")
@@ -71,6 +75,50 @@ class Store:
         return sorted(out, key=lambda d: d["created"], reverse=True)
 
 
+# Job.step: 0 Upload, 1 Prepare video, 2 Find your body, 3 Build 3D skeleton, 4 Measure strokes
+_STEPS = (("Converting video", 1), ("Finding the body", 2), ("Fitting 3D skeleton", 3), ("Measuring motion", 4),
+          ("Tracking the racket", 4), ("Done", 4))
+
+
+def stage_step(stage: str) -> int:
+    for prefix, step in _STEPS:
+        if stage.startswith(prefix):
+            return step
+    return 0
+
+
+def error_code(e: BaseException) -> str:
+    """Job.error_code for a failed analysis: no_person | decode | other (no_strokes is set on finished jobs)."""
+    msg = str(e).lower()
+    if "subject not found" in msg or "no person" in msg:
+        return "no_person"
+    if isinstance(e, subprocess.CalledProcessError) or "decode" in msg or "ffmpeg" in msg or "ffprobe" in msg \
+            or "moov atom" in msg or "invalid data" in msg:
+        return "decode"
+    return "other"
+
+
+class _Progress:
+    """Progress callback: stage, progress, step, and eta_s (from the progress rate), at most ~4 writes/s."""
+
+    def __init__(self, store: Store, jid: str):
+        self.store, self.jid = store, jid
+        self.t0 = time.monotonic()
+        self.last = 0.0
+        self.last_key = None
+
+    def __call__(self, stage: str, p: float) -> None:
+        now = time.monotonic()
+        step = stage_step(stage)
+        key = stage.split(":")[0]  # "Finding the body: frame 10/2711" -> throttled; a new stage is always written
+        if key == self.last_key and now - self.last < 0.25 and p < 1.0:
+            return
+        self.last, self.last_key = now, key
+        el = now - self.t0
+        eta = round(el * (1 - p) / p) if p > 0.04 and el > 3 else None
+        self.store.update(self.jid, stage=stage, progress=round(p, 3), step=step, eta_s=eta)
+
+
 def worker(store: Store, device: str) -> None:
     while True:
         jid = store.q.get()
@@ -78,17 +126,19 @@ def worker(store: Store, device: str) -> None:
             job = store.get(jid)
             jd = store.path(jid)
             src = next((p for p in jd.glob("source.*")), None)
-            store.update(jid, status="running", stage="Starting", progress=0.0)
-            analyse(jd, src, height_m=job["height_m"], handedness=job["handedness"], device=device,
-                    progress=lambda s, p: store.update(jid, stage=s, progress=round(p, 3)))
-            store.update(jid, status="done", stage="Done", progress=1.0)
+            store.update(jid, status="running", stage="Starting", progress=0.0, step=1, eta_s=None, error_code=None)
+            res = analyse(jd, src, height_m=job["height_m"], handedness=job["handedness"], device=device,
+                          progress=_Progress(store, jid))
+            store.update(jid, status="done", stage="Done", progress=1.0, step=4, eta_s=0,
+                         error_code=None if res["summary"]["n_strokes"] else "no_strokes",
+                         timings=res.get("timings"))
         except HTTPException:
             pass  # deleted meanwhile
         except Exception as e:  # pragma: no cover
             log.exception("job %s failed", jid)
             try:
-                store.update(jid, status="error", error=f"{type(e).__name__}: {e}", stage="Failed",
-                             trace=traceback.format_exc()[-2000:])
+                store.update(jid, status="error", error=f"{type(e).__name__}: {e}", stage="Failed", eta_s=None,
+                             error_code=error_code(e), trace=traceback.format_exc()[-2000:])
             except Exception:
                 pass
 
@@ -99,6 +149,10 @@ class RefBody(BaseModel):
 
 def create_app(data_dir: Path, device: str = "cuda", start_worker: bool = True) -> FastAPI:
     app = FastAPI(title="motion3d")
+    # JSON and the web bundle compressed on the fly; video (byte ranges) and images never; result.json is sent
+    # pre-compressed (result.json.gz, see get_result), which the middleware leaves alone
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5,
+                       exclude_content_types=DEFAULT_EXCLUDED_CONTENT_TYPES + ("video/*", "image/*"))
     store = Store(data_dir)
     app.state.store = store
     if start_worker:
@@ -137,11 +191,32 @@ def create_app(data_dir: Path, device: str = "cuda", start_worker: bool = True) 
         return {"ok": True}
 
     @app.get("/api/jobs/{jid}/result")
-    def get_result(jid: str):
-        p = store.path(jid) / "result.json"
+    def get_result(jid: str, request: Request):
+        jd = store.path(jid)
+        p = jd / "result.json"
         if not p.exists():
             raise HTTPException(404, "not ready")
+        gz = jd / "result.json.gz"
+        if "gzip" in request.headers.get("accept-encoding", "").lower():
+            if not gz.exists() or gz.stat().st_mtime < p.stat().st_mtime:  # results written before the .gz existed
+                import gzip
+                tmp = jd / f"result.json.gz.{threading.get_ident()}.tmp"
+                tmp.write_bytes(gzip.compress(p.read_bytes(), compresslevel=6, mtime=0))
+                tmp.replace(gz)
+            return FileResponse(gz, media_type="application/json",
+                                headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
         return FileResponse(p, media_type="application/json")
+
+    @app.get("/api/jobs/{jid}/thumbs/{frame}.jpg")
+    def get_thumb(jid: str, frame: int):
+        jd = store.path(jid)
+        if not (jd / "video.mp4").exists():
+            raise HTTPException(404, "not ready")
+        out = TH.get(jd, frame)
+        if out is None:
+            raise HTTPException(404, "frame not readable or out of range")
+        # revalidate (ETag / Last-Modified): a re-analysis remakes the crops under the same URL
+        return FileResponse(out, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/jobs/{jid}/video")
     def get_video(jid: str):
@@ -194,6 +269,13 @@ def create_app(data_dir: Path, device: str = "cuda", start_worker: bool = True) 
 
         @app.get("/jobs/{rest:path}")
         def spa(rest: str):  # client-side routes
+            # the bundle is built with base "./", so a deep link like /jobs/<id> asks for /jobs/assets/<file>
+            i = rest.find("assets/")
+            if i >= 0:
+                f = (dist / rest[i:]).resolve()
+                if f.parent == (dist / "assets").resolve() and f.is_file():
+                    return FileResponse(f)
+                raise HTTPException(404, "not found")
             return FileResponse(dist / "index.html")
         app.mount("/", StaticFiles(directory=dist, html=True), name="web")
     return app

@@ -4,6 +4,9 @@
   our metrics only where the definitions match closely enough. No motion, numbers only.
 - Clip profiles: any analysed video turned into a reference (per-type metric means/SDs and the
   mean 3D stroke motion). Stored as JSON under <data>/references/.
+- Built-in profiles: JSON files in the same format under references/profiles/ (shipped with the code),
+  e.g. the TT4D pro profile and the national-level literature template (eval/pros/). They may add per-metric
+  "range", "source" and "note", a top-level "kind" (profile / literature) and a "licence".
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 LIT_FILE = ROOT / "references" / "literature.yaml"
+PROFILE_DIR = ROOT / "references" / "profiles"
 
 STROKE_MAP = {"forehand": "forehand_topspin", "backhand": "backhand_topspin"}
 
@@ -62,10 +66,17 @@ class Reference:
     motion: dict[str, np.ndarray] = field(default_factory=dict)          # type -> T x J x 3
     n_strokes: dict[str, int] = field(default_factory=dict)
     height_m: float | None = None
+    licence: str = ""
+    note: str = ""
 
     def public(self) -> dict:
-        return {"id": self.id, "label": self.label, "kind": self.kind, "source": self.source,
-                "n_strokes": self.n_strokes, "has_motion": bool(self.motion)}
+        out = {"id": self.id, "label": self.label, "kind": self.kind, "source": self.source,
+               "n_strokes": self.n_strokes, "has_motion": bool(self.motion)}
+        if self.licence:
+            out["licence"] = self.licence
+        if self.note:
+            out["note"] = self.note
+        return out
 
 
 def _short_cite(src: str) -> str:
@@ -134,17 +145,33 @@ def clip_ref_from_job(job_dir: Path, label: str) -> dict:
 
 
 def load_clip_ref(path: Path) -> Reference:
-    d = json.loads(path.read_text())
-    ref = Reference(id=d["id"], label=d["label"], kind="clip", source=d["source"], n_strokes=d["n_strokes"],
-                    height_m=d.get("height_m"))
+    """Clip reference or built-in profile JSON. Optional per metric: range [lo, hi], source, note;
+    optional top level: kind (default clip), licence, note."""
+    d = json.loads(path.read_text(encoding="utf-8"))
+    ref = Reference(id=d["id"], label=d["label"], kind=d.get("kind", "clip"), source=d["source"], n_strokes=d["n_strokes"],
+                    height_m=d.get("height_m"), licence=d.get("licence", ""), note=d.get("note", ""))
     for typ, ms in d["stats"].items():
-        ref.stats[typ] = {k: RefStat(mean=v["mean"], sd=v["sd"], range=None, n=v["n"], source=d["label"]) for k, v in ms.items()}
+        ref.stats[typ] = {k: RefStat(mean=float(v["mean"]), sd=None if v.get("sd") is None else float(v["sd"]),
+                                     range=tuple(v["range"]) if v.get("range") else None, n=int(v.get("n") or 0),
+                                     source=v.get("source") or d["label"], note=v.get("note", ""))
+                          for k, v in ms.items()}
     ref.motion = {k: np.asarray(v) for k, v in d.get("motion", {}).items()}
     return ref
 
 
+def profile_refs(path: Path = PROFILE_DIR) -> list[Reference]:
+    out = []
+    if path.exists():
+        for p in sorted(path.glob("*.json")):
+            try:
+                out.append(load_clip_ref(p))
+            except Exception:  # pragma: no cover - a broken file should not break the list
+                continue
+    return out
+
+
 def all_refs(data_dir: Path) -> list[Reference]:
-    refs = literature_refs()
+    refs = literature_refs() + profile_refs()
     rd = data_dir / "references"
     if rd.exists():
         for p in sorted(rd.glob("*.json")):

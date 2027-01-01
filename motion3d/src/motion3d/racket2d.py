@@ -20,28 +20,100 @@ L_HAND = {"wrist": 9, "elbow": 7, "shoulder": 5, "hip": 11, "hand": list(range(9
 
 
 class FrameCache:
-    def __init__(self, path: str, size: int = 80):
-        self.cap = cv2.VideoCapture(str(path))
-        self.n = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    """Frames by index, cached. With `plan` (the frame indices that will be asked for, in increasing order),
+    they are decoded ahead in background threads by a ParallelReader (identical frames);
+    anything outside the plan or already passed falls back to seeking."""
+
+    def __init__(self, path: str, size: int = 80, plan=None, workers: int = 2, hook=None, hook_frames=()):
+        """hook(t, img) is called once for each index in hook_frames as soon as that frame is decoded
+        (add them to `plan` so the reader decodes them)."""
+        self.path = str(path)
+        self._cap = None
+        cap = cv2.VideoCapture(self.path)
+        self.n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        cap.release()
         self.pos = -1
         self.cache: dict[int, np.ndarray] = {}
         self.size = size
+        self._it = None
+        self._last = -1  # last index delivered by the reader
+        self._hook, self._hook_frames, self._hooked = hook, set(hook_frames), set()
+        if plan is not None:
+            from .frames import ParallelReader
+            self._it = iter(ParallelReader(self.path, [t for t in plan if 0 <= t < self.n], workers=workers))
+
+    @property
+    def cap(self):
+        if self._cap is None:
+            self._cap = cv2.VideoCapture(self.path)
+        return self._cap
+
+    def _call_hook(self, t: int, img: np.ndarray) -> None:
+        if self._hook is not None and t in self._hook_frames and t not in self._hooked:
+            self._hooked.add(t)
+            self._hook(t, img)
+
+    def _store(self, t: int, img: np.ndarray) -> None:
+        self.cache[t] = img
+        if len(self.cache) > self.size:
+            for k in sorted(self.cache, key=lambda k: abs(k - t))[self.size:]:
+                del self.cache[k]
 
     def get(self, t: int) -> np.ndarray | None:
         t = int(np.clip(t, 0, self.n - 1))
         if t in self.cache:
             return self.cache[t]
+        if self._it is not None and t > self._last:
+            for i, img in self._it:
+                self._last = i
+                self._call_hook(i, img)
+                if i == t:
+                    self._store(t, img)
+                    return img
+                if i > t:
+                    self._store(i, img)
+                    break
+            else:
+                self._it = None
         if t != self.pos + 1:
             self.cap.set(cv2.CAP_PROP_POS_FRAMES, t)
         ok, img = self.cap.read()
         self.pos = t
         if not ok:
             return None
-        self.cache[t] = img
-        if len(self.cache) > self.size:
-            for k in sorted(self.cache, key=lambda k: abs(k - t))[self.size:]:
-                del self.cache[k]
+        self._call_hook(t, img)
+        self._store(t, img)
         return img
+
+    def finish_hooks(self) -> None:
+        """Decode the remaining hook frames (those after the last frame asked for)."""
+        rest = sorted(self._hook_frames - self._hooked)
+        for t in rest:
+            if t in self._hooked:  # met on the way to an earlier one
+                continue
+            if t in self.cache:
+                self._call_hook(t, self.cache[t])
+            elif 0 <= t < self.n:
+                self.get(t)
+
+
+def _median4(a0, a1, a2, a3) -> np.ndarray:
+    """Exactly np.median(stack, axis=0).astype(int16) for four uint8 images, without sorting:
+    the mean of the middle two values = (sum - max - min) / 2 (truncated; the sum is never negative)."""
+    mx = np.maximum(np.maximum(a0, a1), np.maximum(a2, a3))
+    mn = np.minimum(np.minimum(a0, a1), np.minimum(a2, a3))
+    s = a0.astype(np.int16)
+    s += a1
+    s += a2
+    s += a3
+    s -= mx
+    s -= mn
+    return s >> 1
+
+
+def _max3(x: np.ndarray) -> np.ndarray:
+    """x.max(-1) for a H x W x 3 image (numpy's reduction over a short last axis is slow)."""
+    return np.maximum(np.maximum(x[..., 0], x[..., 1]), x[..., 2])
 
 
 def px_per_m(kp2d: np.ndarray, score: np.ndarray, side: dict) -> float:
@@ -68,7 +140,7 @@ def dark_map(img: np.ndarray, bg: np.ndarray) -> np.ndarray:
     """Black rubber (often blurred to grey): unsaturated and clearly darker than the background median."""
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     v = hsv[..., 2].astype(np.int16)
-    vb = bg.max(-1)
+    vb = _max3(bg)
     return ((v < 145) & (vb - v > 45) & (hsv[..., 1] < 90)).astype(np.uint8)
 
 
@@ -99,8 +171,9 @@ def detect_frame(fc: FrameCache, t: int, kp: np.ndarray, sc: np.ndarray, side: d
     x0, x1, y0, y1 = max(cx - R, 0), min(cx + R, W), max(cy - R, 0), min(cy + R, H)
     crop = img[y0:y1, x0:x1]
     bgs = [fc.get(t + d) for d in (-15, -10, 10, 15)]
-    bg = np.median(np.stack([b[y0:y1, x0:x1] for b in bgs if b is not None]), axis=0).astype(np.int16)
-    diff = np.abs(crop.astype(np.int16) - bg).max(-1)
+    bcrops = [b[y0:y1, x0:x1] for b in bgs if b is not None]
+    bg = _median4(*bcrops) if len(bcrops) == 4 else np.median(np.stack(bcrops), axis=0).astype(np.int16)
+    diff = _max3(np.abs(crop.astype(np.int16) - bg))
     moving = (diff > 22).astype(np.uint8)
     moving = cv2.dilate(moving, np.ones((5, 5), np.uint8))
     notface = 1 - face_mask(crop.shape, kp, sc, x0, y0, ppm)
@@ -126,9 +199,8 @@ def detect_frame(fc: FrameCache, t: int, kp: np.ndarray, sc: np.ndarray, side: d
             s = wkind * min(area, full) * np.exp(-max(d - 0.22, 0) / 0.08)
             if pref is not None:
                 s *= np.exp(-max(np.linalg.norm(cents[i] - pref) / ppm - 0.3, 0) / 0.15)
-            ys, xs = np.nonzero(lab == i)
-            cands.append({"kind": kind, "s": s, "area": float(area), "d": d,
-                          "xy": np.array([xs.mean() + x0, ys.mean() + y0])})
+            cands.append({"kind": kind, "s": s, "area": float(area), "d": d,  # centroid = mean of the pixels
+                          "xy": np.array([cents[i][0] + x0, cents[i][1] + y0])})
     cands.sort(key=lambda c: -c["s"])
     out = {"xy": np.array([np.nan, np.nan]), "conf": 0.0, "area": 0.0, "kind": "", "box": (x0, y0, x1, y1), "cands": cands}
     if cands:

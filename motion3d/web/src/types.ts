@@ -13,6 +13,14 @@ export type Job = {
   error?: string;
   height_m: number;
   handedness: Handedness;
+  /** 0 Upload/waiting, 1 Prepare video, 2 Find your body, 3 Build 3D skeleton, 4 Measure strokes */
+  step?: 0 | 1 | 2 | 3 | 4;
+  /** rough seconds left; null early on */
+  eta_s?: number | null;
+  /** why a job failed; "no_strokes" is set on a done job whose result has no swings */
+  error_code?: "no_person" | "no_strokes" | "decode" | "other" | null;
+  /** done jobs: wall seconds per pipeline stage */
+  timings?: Record<string, number>;
 };
 
 export type SeriesGroup = "speed" | "accel" | "angle" | "angvel" | "position";
@@ -31,6 +39,11 @@ export type Stroke = {
   type: StrokeType;
   type_confidence: number;
   frames: { start: number; backswing_end: number; contact: number; end: number };
+  /** fractional frame where the ball meets the racket (peak - 25 ms); optional for older results */
+  ball_contact_frame?: number;
+  /** 0..1 how trustworthy this stroke's numbers are (tracking, racket seen, typical swing); optional for older results */
+  quality?: number;
+  quality_notes?: string[];
   metrics: Record<string, Metric>;
 };
 
@@ -57,6 +70,9 @@ export type Result = {
   job_id: string;
   video: { fps: number; width: number; height: number; n_frames: number; duration_s: number };
   subject: { height_m: number; handedness: "right" | "left"; handedness_source: "auto" | "user" };
+  racket?: { tracked: boolean; head_offset_m?: number };
+  /** wall seconds per pipeline stage (not shown in the UI) */
+  timings?: Record<string, number>;
   camera: { focal_px: number; focal_source: "default" | "user" | "calibrated"; pitch_deg: number };
   skeleton: {
     joints: string[];
@@ -76,10 +92,12 @@ export type Result = {
 export type Reference = {
   id: string;
   label: string;
-  kind: "literature" | "clip";
+  kind: "literature" | "clip" | "profile";
   source: string;
   n_strokes: Record<string, number>;
   has_motion: boolean;
+  licence?: string;
+  note?: string;
 };
 
 export type Verdict = "below" | "within" | "above" | "unclear";
@@ -109,6 +127,8 @@ export type Tip = {
   confidence: "high" | "medium" | "low";
   stroke_ids: number[];
   drill?: string;
+  cue?: string;
+  good?: string;
 };
 
 export type MeanMotion = { t_rel: number[]; pose3d: Pose[] };
@@ -118,6 +138,8 @@ export type Comparison = {
   strokes: { id: number; rows: CompareRow[] }[];
   by_type: Record<string, CompareRow[]>;
   tips: Tip[];
+  /** prioritised coaching (coaching.py); absent in older servers */
+  coach?: Coaching;
   ghost?: Record<string, MeanMotion & { joints: string[] }>;
   you_mean?: Record<string, MeanMotion>;
 };
@@ -127,3 +149,43 @@ export const JOINTS_25 = [
   "l_hip", "r_hip", "l_knee", "r_knee", "l_ankle", "r_ankle", "l_bigtoe", "l_heel", "r_bigtoe", "r_heel",
   "l_hand_index", "l_hand_mid", "l_hand_pinky", "r_hand_index", "r_hand_mid", "r_hand_pinky",
 ] as const;
+
+// ---- coaching (SCHEMA.md "Coaching")
+export type CoachConfidence = "high" | "medium" | "low";
+export type CoachMetric = {
+  metric: string; label: string; unit: string;
+  you: number; you_unc: number | null; display: string; display_unc: string | null;
+  target_lo: number | null; target_hi: number | null; target_text: string | null;
+  target_kind: "measured" | "heuristic" | "proxy" | "reference" | null;
+  target_source: string | null; target_note: string | null;
+  share_outside: number | null;
+};
+export type CoachItem = {
+  id: string; area: string; area_label: string; stroke_type: string;
+  title: string; saw: string;
+  why?: string; fix?: string; drill?: string; cue?: string; good?: string;
+  confidence: CoachConfidence | "watch"; confidence_note?: string;
+  evidence_level: "measured" | "heuristic" | "proxy" | "reference";
+  sources: string[]; metrics: CoachMetric[];
+  stroke_ids?: number[]; score?: number; priority?: "high" | "medium" | "low";
+};
+export type CoachStrokeNote = { id: number; score: number; speed: number | null; speed_key: string; good: string[]; issues: string[] };
+export type CoachType = {
+  n: number;
+  headline: string;
+  style: { label: "drive" | "topspin" | "loop" | "unknown"; swing_up_angle?: number; text: string };
+  speed: { racket_speed: number; unc: number; level: string; text: string } | null;
+  focus: CoachItem[];      // top 2-3 things to work on
+  also: CoachItem[];       // further findings, lower priority or confidence
+  watch: CoachItem[];      // gaps within measurement error: not coached on
+  strengths: CoachItem[];  // already good
+  strokes: { best: { id: number; why: string } | null; worst: { id: number; why: string } | null; notes: CoachStrokeNote[] };
+};
+export type Coaching = {
+  version: 1;
+  ref_id: string | null;
+  headline: string;
+  main_type: string | null;
+  by_type: Record<string, CoachType>;
+  caveats: string[];
+};

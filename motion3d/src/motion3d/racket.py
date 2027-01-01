@@ -105,14 +105,28 @@ class RacketResult:
 
 def track_racket(video, kp2d, score,  # kp2d, score: whole-body (133) keypoints from PoseTrack
                  joints_cam, R_world, origin_cam, focal, fps, width, height,
-                 strokes: list[dict], hand: str = "right", progress=None) -> RacketResult:
+                 strokes: list[dict], hand: str = "right", progress=None, frame_hook=None,
+                 hook_frames=()) -> RacketResult:
+    """frame_hook(t, img) is called once for every frame in hook_frames, decoded in the same pass as the
+    stroke windows (the pipeline makes the stroke thumbnails from them)."""
     Pc, Rw, org, f = joints_cam, R_world, origin_cam, float(focal)
     h = "r" if hand == "right" else "l"
     iw, ie, ih = S.IDX[f"{h}_wrist"], S.IDX[f"{h}_elbow"], S.IDX[f"{h}_hand_mid"]
     T = len(Pc)
     uv_all = project(Pc, f, width, height)
     hand_ref = uv_all[:, ih]
-    fc = R2.FrameCache(str(video))
+    # every frame the stroke windows need (window +-15 for the background median), decoded ahead in order
+    plan = sorted({t for s in strokes for t in range(max(s["frames"]["contact"] - PRE, 0) - 15,
+                                                      min(s["frames"]["contact"] + POST, T - 1) + 16)})
+    hook_frames = {int(t) for t in hook_frames if 0 <= int(t) < T}
+
+    def hook(t, img):
+        try:
+            frame_hook(t, img)
+        except Exception as e:  # pragma: no cover - never fail the racket stage for a thumbnail
+            log.warning("frame hook failed at %d: %s", t, e)
+    fc = R2.FrameCache(str(video), plan=sorted(set(plan) | hook_frames), hook=hook if frame_hook else None,
+                       hook_frames=hook_frames)
     allres = {}
     for n, s in enumerate(strokes):
         c = s["frames"]["contact"]
@@ -121,6 +135,8 @@ def track_racket(video, kp2d, score,  # kp2d, score: whole-body (133) keypoints 
         fc.cache = {k: v for k, v in fc.cache.items() if k >= fr[-1] - 20}  # keep memory bounded
         if progress:
             progress(n + 1, len(strokes))
+    if frame_hook is not None:
+        fc.finish_hooks()
 
     d2 = []
     for res, ppm in allres.values():

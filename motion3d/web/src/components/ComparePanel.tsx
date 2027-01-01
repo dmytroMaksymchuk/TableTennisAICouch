@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import type { CompareRow, Comparison, Reference, Result, Tip } from "../types";
+import type { CompareRow, Comparison, Reference, Result } from "../types";
+import { CoachView } from "./coach/CoachView";
+import { defaultRefId } from "./coach/TopTips";
 import { fmtMetric, playingHandIndex, poseAtRel } from "../util/logic";
 import { SkeletonRig, Stage, Trail } from "./stage3d";
 import { TypeChip } from "./Panels";
@@ -17,7 +19,7 @@ export function ComparePanel({ result, jobId, onJump, refsVersion }: { result: R
     api.listReferences().then((r) => {
       const usable = r.filter((x) => x.id !== `clip:${jobId}` && x.id !== `self:${jobId}`);
       setRefs(usable);
-      setRefId((cur) => cur || usable[0]?.id || "");
+      setRefId((cur) => cur || defaultRefId(r, jobId));
     }).catch((e) => setErr((e as Error).message));
   }, [jobId, refsVersion]);
 
@@ -51,7 +53,9 @@ export function ComparePanel({ result, jobId, onJump, refsVersion }: { result: R
         </label>
         {selected && (
           <div className="small muted ref-meta">
-            {selected.kind === "literature" ? "Published numbers (no motion)" : `Clip with 3D motion · ${Object.entries(selected.n_strokes).filter(([, n]) => n > 0).map(([t, n]) => `${n} ${t}`).join(", ")}`}
+            {selected.kind === "literature" ? "Published numbers (no motion)" : `${selected.kind === "profile" ? "Player group" : "Clip"}${selected.has_motion ? " with 3D motion" : ""} · ${Object.entries(selected.n_strokes).filter(([, n]) => n > 0).map(([t, n]) => `${n} ${t}`).join(", ")}`}
+            {selected.note && <span className="muted"> · {selected.note}</span>}
+            {selected.licence && <span className="muted"> · licence: {selected.licence}</span>}
             {selected.kind === "clip" && <button className="btn tiny ghost danger" onClick={() => del(selected)}>delete reference</button>}
           </div>
         )}
@@ -60,8 +64,8 @@ export function ComparePanel({ result, jobId, onJump, refsVersion }: { result: R
       {loading && <p className="muted">Comparing…</p>}
       {cmp && !loading && (
         <>
+          <CoachView coach={cmp.coach} tips={cmp.tips} onJump={onJump} refLabel={cmp.ref.label} />
           <ByTypeTable cmp={cmp} />
-          <Tips tips={cmp.tips} onJump={onJump} />
           {cmp.ghost && cmp.you_mean && Object.keys(cmp.ghost).some((t) => cmp.you_mean![t]) ? (
             <GhostView cmp={cmp} result={result} />
           ) : (
@@ -149,37 +153,6 @@ function DotPlot({ row }: { row: CompareRow }) {
       )}
       <circle cx={x(row.you)} cy={H / 2} r={5} fill={col} stroke="#0f1720" strokeWidth={1.5} />
     </svg>
-  );
-}
-
-function Tips({ tips, onJump }: { tips: Tip[]; onJump: (id: number) => void }) {
-  return (
-    <section className="card-inner">
-      <h3>Coaching tips</h3>
-      {tips.length === 0 && <p className="muted">Nothing stands out against this reference. Nice.</p>}
-      <ol className="tips">
-        {tips.map((t) => (
-          <li key={t.id} className={`tip p-${t.priority}`}>
-            <div className="tip-head">
-              <span className={`chip prio-${t.priority}`}>{t.priority}</span>
-              <h4>{t.title}</h4>
-              <span className={`chip conf conf-${t.confidence}`} title="How sure we are, given measurement error">confidence: {t.confidence}</span>
-              {t.stroke_type !== "all" && <TypeChip type={t.stroke_type} />}
-            </div>
-            <p>{t.message}</p>
-            <p className="why"><b>Why:</b> {t.reason}</p>
-            <p className="evidence mono small">{t.evidence}</p>
-            {t.drill && <p className="drill small"><b>Drill:</b> {t.drill}</p>}
-            {t.stroke_ids.length > 0 && (
-              <div className="row gap wrap jump">
-                <span className="small muted">Applies to stroke</span>
-                {t.stroke_ids.map((id) => <button key={id} className="btn tiny" onClick={() => onJump(id)}>#{id}</button>)}
-              </div>
-            )}
-          </li>
-        ))}
-      </ol>
-    </section>
   );
 }
 

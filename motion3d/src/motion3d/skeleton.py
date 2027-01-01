@@ -93,11 +93,11 @@ def symmetric_pairs() -> list[tuple[int, int]]:
 HEIGHT_FRACTION: dict[str, float] = {
     "shoulder_width": 0.200,
     "hip_width": 0.115,
-    "torso": 0.288,
+    "torso": 0.298,  # RTMW keypoints: mid-hip to mid-shoulder is longer than Winter's 0.288 (eval/scale)
     "upper_arm": 0.186,
     "forearm": 0.146,
-    "thigh": 0.245,
-    "shank": 0.246,
+    "thigh": 0.233,  # keypoint hip sits below the joint centre: 0.245 in Winter
+    "shank": 0.219,  # keypoint ankle sits above the malleolus: 0.246 in Winter
     "heel": 0.035,
     "foot": 0.115,
     "sole": 0.140,
@@ -109,9 +109,10 @@ HEIGHT_FRACTION: dict[str, float] = {
     "nose_ear": 0.065,
 }
 
-# shank + thigh + torso ~= 0.779 * height (ankle height 0.039 H, head+neck above shoulder 0.182 H)
+# shank + thigh + torso as a fraction of height, measured between RTMW keypoints on upright frames of a
+# subject of known height (eval/scale/README.md); the Winter anthropometric value is 0.779
 STATURE_CHAIN = ("shank", "thigh", "torso")
-STATURE_CHAIN_FRACTION = 0.779
+STATURE_CHAIN_FRACTION = 0.750
 
 
 def prior_length(bone_name: str, height_m: float) -> float:

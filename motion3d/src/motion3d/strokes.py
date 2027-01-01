@@ -45,6 +45,27 @@ METRIC_INFO: dict[str, tuple[str, str, str]] = {
     "com_shift_forward_swing": ("Weight shift in forward swing", "m", "Horizontal travel of the estimated centre of mass from end of backswing to contact."),
     "com_drop": ("Centre of mass lowering", "m", "How much lower the centre of mass is at end of backswing than at the start."),
     "trunk_lean_contact": ("Trunk lean at contact", "deg", "Trunk tilt from vertical at contact."),
+    # --- coaching metrics (added for the coaching engine; see coaching.py for targets and sources)
+    "chain_lag_pelvis_trunk": ("Hip-to-shoulder delay", "ms", "Time from the hips' fastest turn to the shoulders' fastest turn (positive = hips first, as in the kinetic chain)."),
+    "trunk_pelvis_speed_ratio": ("Shoulder/hip turn speed ratio", "", "Peak shoulder-line turning speed divided by peak hip turning speed (above 1 = the trunk speeds the turn up)."),
+    "t_wrist_peak": ("Wrist speed peak timing", "ms", "When the wrist moves fastest, relative to peak hand speed (negative = before)."),
+    "accel_time_25": ("Acceleration time", "ms", "How long the hand takes to go from a quarter of its contact speed to contact: short = a sharp, late acceleration."),
+    "swing_up_angle": ("Swing path angle at contact", "deg", "Direction of the hand at ball contact above horizontal: ~10-30 = drive, ~30-45 = topspin, above ~45 = loop against backspin."),
+    "contact_above_waist": ("Contact height above hips", "m", "Height of the hand above the hip joints at ball contact."),
+    "contact_height_ratio": ("Contact height / body height", "", "Hand height at contact as a share of your height (elite cross-court topspin: racket at ~0.6)."),
+    "finish_above_shoulder": ("Finish height vs shoulder", "m", "Highest point of the hand in the follow-through, above (+) or below (-) the playing shoulder."),
+    "finish_height_ratio": ("Finish height / body height", "", "Highest hand position in the follow-through as a share of your height (elite: racket at ~0.9)."),
+    "elbow_angle_finish": ("Elbow angle at finish", "deg", "Playing elbow angle at the end of the follow-through (180 = straight; elite topspin closes to ~90)."),
+    "finish_across": ("Finish across the body", "m", "How far past the body's centre line (towards the free-arm side) the hand ends the follow-through."),
+    "weight_rear_backswing": ("Weight position at end of backswing", "", "Centre of mass between the feet at end of backswing: 0 = over the playing-side (rear) foot, 1 = over the other foot."),
+    "weight_finish": ("Weight position at finish", "", "Centre of mass between the feet at the end of the follow-through (0 = rear foot, 1 = front foot)."),
+    "weight_transfer": ("Weight transfer", "", "How far the centre of mass moves from the rear towards the front foot from end of backswing to finish, as a share of stance width."),
+    "stance_width": ("Stance width", "m", "Distance between the ankles at the end of the backswing."),
+    "stance_width_ratio": ("Stance width / shoulder width", "", "Ankle distance divided by shoulder width at the end of the backswing."),
+    "ready_knee_flexion": ("Knee bend in ready position", "deg", "Average bend of both knees (0 = straight) when the stroke starts."),
+    "free_arm_elevation": ("Free arm lift", "deg", "Angle of the non-playing upper arm away from the trunk at the end of the backswing (0 = hanging down)."),
+    "free_hand_speed": ("Free arm activity", "m/s", "Fastest speed of the non-playing hand during the forward swing (a still, hanging arm is ~0.5 m/s)."),
+    "recovery_time": ("Recovery time", "s", "From the end of the follow-through until the hand is back in front of the body, ready for the next ball."),
 }
 
 
@@ -170,7 +191,10 @@ def _at(x: np.ndarray, t: float):
     return (1 - w) * x[i] + w * x[j]
 
 
-def stroke_metrics(P: np.ndarray, ser: dict[str, np.ndarray], fr: dict, fps: float, hand: str) -> dict[str, float]:
+def stroke_metrics(P: np.ndarray, ser: dict[str, np.ndarray], fr: dict, fps: float, hand: str,
+                   height_m: float | None = None, next_start: int | None = None) -> dict[str, float]:
+    """Per-stroke metrics (keys in METRIC_INFO). height_m enables the *_ratio metrics; next_start (frame of
+    the next stroke's start) bounds the recovery search."""
     I = S.IDX
     h = "r" if hand == "right" else "l"
     s, b, c, e = fr["start"], fr["backswing_end"], fr["contact"], fr["end"]
@@ -224,7 +248,196 @@ def stroke_metrics(P: np.ndarray, ser: dict[str, np.ndarray], fr: dict, fps: flo
     m["com_shift_forward_swing"] = float(np.linalg.norm((com[c] - com[b])[[0, 2]]))
     m["com_drop"] = float(com[s, 1] - com[b, 1])
     m["trunk_lean_contact"] = float(_at(ser["trunk_lean"], tb))
+    m.update(_coaching_metrics(P, ser, fr, fps, hand, tb, m, height_m, next_start))
     return m
+
+
+def _coaching_metrics(P, ser, fr, fps, hand, tb, m, height_m, next_start) -> dict[str, float]:
+    """Metrics used by the coaching engine: kinetic-chain timing, swing path, finish, weight transfer,
+    stance, free arm, recovery. World frame: +y up."""
+    I = S.IDX
+    h, o = ("r", "l") if hand == "right" else ("l", "r")
+    s, b, c, e = fr["start"], fr["backswing_end"], fr["contact"], fr["end"]
+    T = len(P)
+    ms = 1000.0 / fps
+    out: dict[str, float] = {}
+    hp = P[:, I[f"{h}_hand_mid"]]
+    hs = ser["hand_speed"]
+
+    # kinetic chain: hip -> shoulder delay and speed-up
+    out["chain_lag_pelvis_trunk"] = m["t_trunk_peak"] - m["t_pelvis_peak"]
+    out["trunk_pelvis_speed_ratio"] = m["peak_trunk_angvel"] / m["peak_pelvis_angvel"] if m["peak_pelvis_angvel"] > 20 else float("nan")
+    win = slice(max(s, b - int(0.1 * fps)), min(T, c + int(0.08 * fps)))
+    ws = ser["wrist_speed"][win]
+    out["t_wrist_peak"] = float((win.start + int(np.argmax(ws)) - c) * ms)
+
+    # acceleration time: from 25 % of the contact speed to ball contact (Iino & Kojima use the racket)
+    v_c = float(_at(hs, tb))
+    thr = 0.25 * v_c
+    k = int(np.floor(tb))
+    while k > b and hs[k] > thr:
+        k -= 1
+    if hs[k] <= thr < hs[k + 1]:
+        k_f = k + (thr - hs[k]) / (hs[k + 1] - hs[k])
+    else:
+        k_f = float(k)
+    out["accel_time_25"] = float((tb - k_f) * ms)
+
+    # swing path direction at ball contact (hand velocity, central difference on the filtered path)
+    v = np.gradient(hp, 1 / fps, axis=0)
+    vb = _at(v, tb)
+    out["swing_up_angle"] = float(np.degrees(np.arctan2(vb[1], np.linalg.norm(vb[[0, 2]]) + 1e-9)))
+
+    hpb = _at(hp, tb)
+    mid_hip = 0.5 * (P[:, I["l_hip"]] + P[:, I["r_hip"]])
+    out["contact_above_waist"] = float(hpb[1] - _at(mid_hip, tb)[1])
+    out["contact_height_ratio"] = float(hpb[1] / height_m) if height_m else float("nan")
+
+    # follow-through finish: highest hand point between contact and shortly after the end of the stroke
+    fe = min(T, e + int(0.15 * fps) + 1, next_start if next_start is not None else T)
+    fe = max(fe, c + 2)
+    kf = c + int(np.argmax(hp[c:fe, 1]))
+    out["finish_above_shoulder"] = float(hp[kf, 1] - P[kf, I[f"{h}_shoulder"], 1])
+    out["finish_height_ratio"] = float(hp[kf, 1] / height_m) if height_m else float("nan")
+    out["elbow_angle_finish"] = float(np.min(ser["elbow_angle"][c:fe]))  # most closed after contact
+    # across the body: past the mid-shoulder point, towards the free-arm side (sign-safe for both hands)
+    side = P[e, I[f"{o}_shoulder"]] - P[e, I[f"{h}_shoulder"]]
+    side[1] = 0
+    side /= np.linalg.norm(side) + 1e-9
+    mid_sh_e = 0.5 * (P[e, I["l_shoulder"]] + P[e, I["r_shoulder"]])
+    out["finish_across"] = float((hp[e] - mid_sh_e) @ side)
+
+    # weight transfer: centre of mass between the feet (0 = playing-side/rear ankle, 1 = other ankle)
+    com = np.stack([ser["com_x"], ser["com_y"], ser["com_z"]], -1)
+    ra, fa = P[:, I[f"{h}_ankle"]], P[:, I[f"{o}_ankle"]]
+
+    def wpos(t: int) -> float:
+        a = (fa[t] - ra[t])[[0, 2]]
+        n2 = float(a @ a)
+        if n2 < 0.01 ** 2:
+            return float("nan")
+        return float(((com[t] - ra[t])[[0, 2]] @ a) / n2)
+
+    wb = wpos(b)
+    # finish: the most-forward weight position between contact and end of the stroke (+0.15 s)
+    wf = max((wpos(t) for t in range(c, fe)), default=float("nan"))
+    out["weight_rear_backswing"] = wb
+    out["weight_finish"] = wf
+    out["weight_transfer"] = wf - wb
+    sw = float(np.linalg.norm((fa[b] - ra[b])[[0, 2]]))
+    shw = float(np.linalg.norm(P[b, I["l_shoulder"]] - P[b, I["r_shoulder"]]))
+    out["stance_width"] = sw
+    out["stance_width_ratio"] = sw / shw if shw > 0.05 else float("nan")
+    out["ready_knee_flexion"] = float(180 - 0.5 * (ser["knee_angle_l"][s] + ser["knee_angle_r"][s]))
+
+    # free (non-playing) arm
+    mid_sh = 0.5 * (P[:, I["l_shoulder"]] + P[:, I["r_shoulder"]])
+    down = mid_hip[b] - mid_sh[b]
+    ua = P[b, I[f"{o}_elbow"]] - P[b, I[f"{o}_shoulder"]]
+    cosv = float(down @ ua / (np.linalg.norm(down) * np.linalg.norm(ua) + 1e-9))
+    out["free_arm_elevation"] = float(np.degrees(np.arccos(np.clip(cosv, -1, 1))))
+    fv = np.linalg.norm(np.gradient(P[:, I[f"{o}_hand_mid"]], 1 / fps, axis=0), axis=-1)
+    out["free_hand_speed"] = float(fv[b:c + 1].max()) if c > b else float(fv[c])
+
+    # recovery: after the follow-through, time until the hand is back to the middle of its forward swing
+    d = (hp[c] - hp[b])[[0, 2]]
+    dn = np.linalg.norm(d)
+    rec = float("nan")
+    if dn > 0.05:
+        d = d / dn
+        x = hp[:, [0, 2]] @ d
+        target = x[b] + 0.5 * (x[c] - x[b])
+        lim = min(T, e + int(1.2 * fps))
+        back = np.nonzero(x[e:lim] <= target)[0]
+        if len(back):
+            rec = float(back[0] / fps)
+    out["recovery_time"] = rec
+    return out
+
+
+def stroke_quality(strokes: list[dict], arm_score: np.ndarray, valid: np.ndarray, fps: float) -> None:
+    """Add `quality` (0..1) and `quality_notes` to each stroke dict (in place): how much to trust its numbers.
+
+    Factors (multiplied): 2D keypoint confidence of the playing arm in the stroke window (RTMW scores;
+    0.35 or lower is poor, 0.75+ good), share of tracked frames, racket seen before contact (if tracked),
+    stroke cut by the clip start/end or a very short backswing (partial swing), forehand/backhand label
+    confidence, and how unusual the swing is against the player's other strokes of the same type (robust
+    z of speed, forward-swing time, swing path, contact point). An unusual swing is not wrong, but it is
+    often a mis-hit, a different ball or a detection error, so its numbers weigh less."""
+    T = len(valid)
+    keys = ["peak_hand_speed", "forward_swing_time", "swing_up_angle", "contact_in_front", "contact_height"]
+    med: dict[tuple, tuple[float, float]] = {}
+    for typ in {s_["type"] for s_ in strokes}:
+        ss = [s_ for s_ in strokes if s_["type"] == typ]
+        for k in keys:
+            v = np.array([s_["metrics"].get(k, {}).get("value") for s_ in ss if s_["metrics"].get(k, {}).get("value") is not None], float)
+            if len(v) >= 5:
+                m = float(np.median(v))
+                mad = float(1.4826 * np.median(np.abs(v - m))) or 1e-6
+                med[(typ, k)] = (m, mad)
+    for s_ in strokes:
+        fr = s_["frames"]
+        a, b = max(0, fr["start"]), min(T, fr["end"] + 1)
+        notes = []
+        sc = float(np.nanmean(arm_score[a:b])) if b > a else 0.0
+        q_kp = float(np.clip((sc - 0.35) / 0.4, 0.0, 1.0))
+        if q_kp < 0.6:
+            notes.append(f"playing arm hard to see (keypoint confidence {sc:.2f})")
+        vf = float(valid[a:b].mean()) if b > a else 0.0
+        q_valid = float(np.clip((vf - 0.8) / 0.2, 0.0, 1.0))
+        if vf < 0.95:
+            notes.append(f"body tracked in {vf:.0%} of the stroke's frames")
+        q = (0.3 + 0.7 * q_kp) * (0.3 + 0.7 * q_valid)
+        rk = s_["metrics"].get("racket_detected_fraction", {}).get("value")
+        if rk is not None:
+            q *= 0.85 + 0.15 * float(rk)
+            if rk < 0.6:
+                notes.append("racket blade not found in most frames before contact")
+        bt = s_["metrics"].get("backswing_time", {}).get("value")
+        if fr["start"] <= 1 or fr["end"] >= T - 2:
+            q *= 0.5
+            notes.append("cut by the start or end of the clip")
+        elif bt is not None and bt < 0.1:
+            q *= 0.7
+            notes.append("very short backswing (partial swing or detection error)")
+        tc = float(s_.get("type_confidence", 1.0))
+        if tc < 0.5:
+            q *= 0.7 + 0.6 * tc
+            notes.append(f"forehand/backhand label uncertain ({tc:.2f})")
+        zs = []
+        for k in keys:
+            mm = med.get((s_["type"], k))
+            v = s_["metrics"].get(k, {}).get("value")
+            if mm and v is not None:
+                zs.append((abs(v - mm[0]) / mm[1], k))
+        if zs:
+            zmax, kmax = max(zs)
+            if zmax > 3.0:
+                q *= float(np.clip(1.0 - 0.12 * (zmax - 3.0), 0.5, 1.0))
+                notes.append(f"unusual swing compared with your other {s_['type']}s ({METRIC_INFO[kmax][0].lower()})")
+        s_["quality"] = round(float(np.clip(q, 0.0, 1.0)), 2)
+        s_["quality_notes"] = notes
+
+
+def consistency(strokes: list[dict], typ: str) -> dict[str, float]:
+    """Stroke-to-stroke spread for one stroke type (from result["strokes"]): contact-point scatter
+    (3D, metres, about the mean contact point relative to the hips) and per-stroke offsets."""
+    ss = [s for s in strokes if s["type"] == typ]
+    pts = []
+    ids = []
+    for s_ in ss:
+        mm = s_["metrics"]
+        vals = [mm.get(k, {}).get("value") for k in ("contact_in_front", "contact_side", "contact_height")]
+        if all(v is not None for v in vals):
+            pts.append(vals)
+            ids.append(s_["id"])
+    if len(pts) < 3:
+        return {}
+    X = np.asarray(pts, float)
+    mu = np.median(X, 0)
+    off = np.linalg.norm(X - mu, axis=1)
+    return {"contact_spread": float(np.sqrt(np.mean(off ** 2))), "offsets": dict(zip(ids, off.round(3).tolist())),
+            "n": len(pts)}
 
 
 def mirror_pose(P: np.ndarray) -> np.ndarray:
@@ -268,4 +481,4 @@ def stroke_t_rel(t_before: float = 0.7, t_after: float = 0.5, out_hz: float = 60
 
 
 __all__ = ["METRIC_INFO", "detect_handedness", "find_strokes", "classify", "stroke_metrics", "canonical_stroke",
-           "stroke_t_rel", "mirror_pose", "centre_of_mass"]
+           "stroke_t_rel", "mirror_pose", "centre_of_mass", "consistency", "stroke_quality"]

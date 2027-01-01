@@ -21,6 +21,7 @@ Right-handed, metres, origin on the floor under the subject's average pelvis pos
 | DELETE | `/api/jobs/{id}` | | `{ok: true}` |
 | GET | `/api/jobs/{id}/result` | | `Result` (404 until done) |
 | GET | `/api/jobs/{id}/video` | | H.264 mp4 at the source frame rate (supports Range) |
+| GET | `/api/jobs/{id}/thumbs/{frame}.jpg` | | JPEG of video frame `frame` cropped around the player (2D keypoint box + 15 %, at least 3:4), 240 px tall; the pipeline pre-makes every stroke's `start`, `backswing_end`, `contact`, `end` and rounded `ball_contact_frame`; any other frame is made on first request (~1 s); all cached in `<job>/thumbs/` |
 | GET | `/api/references` | | `Reference[]` |
 | POST | `/api/jobs/{id}/reference` | json `{label: str}` | `Reference` (turns a finished job into a reference profile) |
 | DELETE | `/api/references/{id}` | | `{ok: true}` (only `kind: "clip"` ones) |
@@ -34,10 +35,23 @@ type Job = {
   progress: number;                                       // 0..1
   error?: string;
   height_m: number; handedness: "auto" | "right" | "left";
+  step?: 0 | 1 | 2 | 3 | 4;        // 0 Upload/waiting, 1 Prepare video, 2 Find your body, 3 Build 3D skeleton, 4 Measure strokes
+  eta_s?: number | null;           // rough seconds left (elapsed x remaining / done fraction); null early on
+  error_code?: "no_person" | "no_strokes" | "decode" | "other" | null;
+                                   // on status "error": why it failed. "no_strokes" is set on a *done* job whose
+                                   // result has no swings (the result is still there)
+  timings?: Record<string, number>; // done jobs: wall seconds per stage (same as Result.timings)
 };
 ```
 
+Responses are gzip-compressed when the client accepts it (`result` is served from a pre-compressed
+`result.json.gz`, ~3.5x smaller); video and images are never compressed (byte ranges).
+
 ## Result (`/api/jobs/{id}/result`)
+
+`Result.timings?: Record<string, number>`: wall seconds per pipeline stage (`video`, `pose`, `fit`, `strokes`,
+`racket`, `measure`, `total`); `pose` is ~0 when the 2D pose was cached. `<job>/timings.json` has the same plus
+`write`. Not shown in the UI.
 
 ```ts
 type Result = {
@@ -70,6 +84,10 @@ type Stroke = {
   type_confidence: number;       // 0..1
   frames: { start: number; backswing_end: number; contact: number; end: number };  // frame indices; "contact" = peak hand speed
   ball_contact_frame: number;    // fractional frame where the ball meets the racket (peak - 25 ms); "at contact" metrics use it
+  quality?: number;              // 0..1 how much to trust this stroke's numbers (strokes.stroke_quality): playing-arm keypoint
+                                 // confidence, tracked share, racket seen, clip-cut / partial swing, FH/BH label confidence,
+                                 // unusual swing vs the player's other strokes of the type. Absent in older results.
+  quality_notes?: string[];      // plain reasons for a lowered quality, e.g. "cut by the start or end of the clip"
   metrics: Record<string, Metric>;
 };
 
@@ -112,12 +130,14 @@ l_ankle, r_ankle, l_bigtoe, l_heel, r_bigtoe, r_heel, l_hand_index, l_hand_mid, 
 
 ```ts
 type Reference = {
-  id: string;                    // "lit:elite", "lit:amateur", "clip:<job_id>", "self:<job_id>"
+  id: string;                    // "lit:elite", "lit:subelite", "lit:national", "pro:tt4d", "clip:<job_id>"
   label: string;                 // "Published: elite players (lab mocap)"
-  kind: "literature" | "clip";
+  kind: "literature" | "clip" | "profile";   // profile = built-in JSON from references/profiles/ (e.g. TT4D pros)
   source: string;                // citation(s) or the clip label
   n_strokes: Record<string, number>;   // per stroke type, 0 for literature
-  has_motion: boolean;           // true if it carries 3D motion (clips), false for numbers-only literature
+  has_motion: boolean;           // true if it carries 3D motion (clips, pro:tt4d), false for numbers-only literature
+  licence?: string;              // built-in profiles: data licence (TT4D: CC BY-NC-SA 4.0)
+  note?: string;                 // built-in profiles: how to read the numbers
 };
 ```
 
@@ -131,7 +151,8 @@ type Comparison = {
     rows: CompareRow[];
   }[];
   by_type: Record<string, CompareRow[]>;     // job's per-type means vs reference
-  tips: Tip[];                   // sorted by priority, high first
+  tips: Tip[];                   // sorted by priority, high first (flat view of `coach`)
+  coach?: Coaching;              // prioritised coaching, see below
   ghost?: Record<string, {       // per stroke type, only if ref.has_motion
     joints: string[];
     t_rel: number[];             // seconds relative to contact, e.g. -0.6..0.4
@@ -160,5 +181,67 @@ type Tip = {
   confidence: "high" | "medium" | "low";  // how sure we are given measurement error
   stroke_ids: number[];           // strokes where it applies
   drill?: string;                 // optional practice suggestion
+  cue?: string;                   // short feel cue, e.g. "Chest turns first; the racket arrives last."
+  good?: string;                  // what good looks like, with the target
+};
+
+// Coaching (src/motion3d/coaching.py). Targets are built in (published values or coach heuristics, each
+// marked) and overridden per metric by the chosen reference's stats (band = mean ± sd, or its range), so any
+// reference profile (clip, literature, top-player JSON) plugs in. Confidence compares the gap to the target
+// band with our measurement uncertainty (uncertainty.json): gap <= 1× error -> not coached (`watch`),
+// 1-2× -> low (medium if >= 80 % of strokes), > 2× -> medium, high only for measured targets; heuristic /
+// proxy targets are capped at medium.
+type Coaching = {
+  version: 1;
+  ref_id: string | null;
+  headline: string;              // one paragraph: main thing to work on, then, already good
+  main_type: string | null;      // stroke type with most strokes
+  by_type: Record<string, CoachType>;   // forehand / backhand with >= 3 strokes
+  caveats: string[];
+};
+type CoachType = {
+  n: number; headline: string;
+  style: { label: "drive" | "topspin" | "loop" | "unknown"; swing_up_angle?: number; text: string };
+  speed: { racket_speed: number; unc: number; level: string; text: string } | null;   // racket speed in context
+  focus: CoachItem[];            // top 2-3 things to work on, one per body area, confidence >= medium when possible
+  also: CoachItem[];             // further findings (lower priority or confidence)
+  watch: CoachItem[];            // gaps smaller than our measurement error: shown, not coached on
+  strengths: CoachItem[];        // already good (inside the target band)
+  strokes: { best: { id: number; why: string } | null; worst: { id: number; why: string } | null;
+             notes: { id: number; score: number; speed: number | null; speed_key: string; good: string[]; issues: string[] }[] };
+};
+type CoachItem = {
+  id: string;                    // e.g. "chain_shoulders_late", "weight_stays_back", "good_elbow_angle_contact"
+  area: string; area_label: string;   // rotation | balance | legs | arm | contact | follow_through | free_arm | recovery | consistency
+  stroke_type: string;
+  title: string;                 // what to do
+  saw: string;                   // what we saw, with numbers ± error and which strokes
+  why?: string;                  // mechanism
+  fix?: string; drill?: string; cue?: string; good?: string;
+  confidence: "high" | "medium" | "low" | "watch"; confidence_note?: string;
+  evidence_level: "measured" | "heuristic" | "proxy" | "reference";
+  sources: string[];
+  metrics: { metric: string; label: string; unit: string; you: number; you_unc: number | null; display: string;
+             display_unc: string | null; target_lo: number | null; target_hi: number | null; target_text: string | null;
+             target_kind: string | null; target_source: string | null; target_note: string | null; share_outside: number | null }[];
+  stroke_ids?: number[]; score?: number; priority?: "high" | "medium" | "low";
 };
 ```
+
+### Web app notes (additive, optional fields)
+
+- `Stroke.ball_contact_frame` is used for the "Contact" snapshot and the t = 0 of the per-stroke chart; the app falls back to `frames.contact` when it is missing.
+- `Result.racket?: { tracked: boolean; head_offset_m?: number }` is read if present (not required).
+- The upload screen maps `Job.stage` to steps by keyword: "Converting video" → prepare, "Finding the body…" → pose, "Fitting 3D skeleton" → 3D, "Measuring motion" / "Tracking the racket…" → measure. Keep these words (or add a `step` index) when renaming stages.
+
+## Stroke metrics for coaching (added 2027-01-01)
+
+Keys in `Stroke.metrics` used by the coaching engine (definitions in `strokes.METRIC_INFO`; their ± in
+`uncertainty.json` are guesses, marked as such, until the accuracy study covers them):
+`chain_lag_pelvis_trunk` (ms, shoulder peak minus hip peak), `trunk_pelvis_speed_ratio`, `t_wrist_peak` (ms),
+`accel_time_25` (ms, hand from 25 % of contact speed to ball contact), `swing_up_angle` (deg, hand path above
+horizontal at ball contact), `contact_above_waist` (m), `contact_height_ratio` (of body height),
+`finish_above_shoulder` (m), `finish_height_ratio`, `elbow_angle_finish` (deg), `finish_across` (m),
+`weight_rear_backswing`, `weight_finish` (0 = centre of mass over the playing-side ankle, 1 = over the other),
+`weight_transfer` (finish minus backswing, share of stance), `stance_width` (m), `stance_width_ratio` (of shoulder
+width), `ready_knee_flexion` (deg), `free_arm_elevation` (deg), `free_hand_speed` (m/s), `recovery_time` (s).

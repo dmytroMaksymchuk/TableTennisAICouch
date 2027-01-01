@@ -1,0 +1,236 @@
+{
+ "id": "lit:national",
+ "label": "Published: national-level players (lab studies)",
+ "kind": "literature",
+ "source": "Lab motion-capture and IMU studies of national-level / national-team players; citation on each number. Built from eval/pros/elite_template_draft.json.",
+ "licence": "Numbers quoted from the cited papers with attribution.",
+ "note": "No study measured current world top-50 players. Use the spread between studies as the realistic band.",
+ "stats": {
+  "forehand": {
+   "peak_racket_speed": {
+    "mean": 18.62,
+    "sd": 1.51,
+    "n": 18,
+    "range": [
+     13.67,
+     19.6
+    ],
+    "source": "Xia R, Dai B, Fu W, Gu N, Wu Y (2020). J Sports Sci Med 19(4):637-644, Table 2",
+    "note": "male, Chinese national level I/II, shakehand; Marker on the racket at 100 Hz; our blade-centre tracking at 60 fps reads lower (about ±20%).",
+    "level": "advanced",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+   },
+   "peak_hand_accel": {
+    "mean": 210.69,
+    "sd": 15.77,
+    "n": 6,
+    "range": null,
+    "source": "Bankosz Z, Winiarski S, Malagoli Lanzoni I (2020). IJERPH 17(16):5742, Table 1",
+    "note": "men, national team; Hand-worn accelerometer (IMU); ours is from video.",
+    "level": "elite",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/"
+   },
+   "backswing_time": {
+    "mean": 0.39,
+    "sd": 0.06,
+    "n": 5,
+    "range": null,
+    "source": "He Y, Lyu X, Sun D, Baker JS, Gu Y (2021). PeerJ 9:e10841",
+    "note": "China National Level I",
+    "level": "elite",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7958893"
+   },
+   "forward_swing_time": {
+    "mean": 0.11,
+    "sd": 0.01,
+    "n": 18,
+    "range": null,
+    "source": "Xia et al. 2020, J Sports Sci Med 19:637, Table 2",
+    "note": "male, Chinese national level I/II, shakehand",
+    "level": "advanced",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+   },
+   "follow_through_time": {
+    "mean": 0.2,
+    "sd": null,
+    "n": 7,
+    "range": null,
+    "source": "Bankosz & Winiarski 2020, Appl Bionics Biomech 2020:8413948",
+    "note": "top-10 Polish senior men; Published rounded to 0.1 s, so there is no usable SD.",
+    "level": "elite",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7238326/"
+   },
+   "contact_height": {
+    "mean": 1.08,
+    "sd": 0.05,
+    "n": 10,
+    "range": null,
+    "source": "Malagoli Lanzoni et al. 2021, Appl Sci 11:5178",
+    "note": "national level male, top-200 Italy; Racket-centre height at peak racket speed, not hand height; depends on player height and the incoming ball.",
+    "level": "advanced",
+    "url": "https://www.mdpi.com/2076-3417/11/11/5178"
+   },
+   "elbow_angle_contact": {
+    "mean": 120.9,
+    "sd": 14.74,
+    "n": 18,
+    "range": null,
+    "source": "Xia et al. 2020, Table 2 (elbow flexion 59.09 at impact proxy)",
+    "note": "male, Chinese national level I/II; Converted from elbow flexion (180 - flexion).",
+    "level": "advanced",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+   },
+   "elbow_angle_backswing": {
+    "mean": 124.3,
+    "sd": 15.11,
+    "n": 18,
+    "range": null,
+    "source": "Xia et al. 2020, Table 2 (elbow flexion 55.73 at stroke initiation)",
+    "note": "male, Chinese national level I/II; Converted from elbow flexion (180 - flexion).",
+    "level": "advanced",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+   },
+   "x_factor_max": {
+    "mean": 19.86,
+    "sd": 11.76,
+    "n": 18,
+    "range": null,
+    "source": "Xia et al. 2020, Table 2 (trunk right rotation at initiation, thorax relative to pelvis)",
+    "note": "male, Chinese national level I/II; Shoulder-hip separation at the end of the backswing: a lower bound on the maximum.",
+    "level": "advanced",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+   },
+   "knee_flexion_backswing": {
+    "mean": 45.4,
+    "sd": 10.9,
+    "n": 12,
+    "range": [
+     30.3,
+     64.16
+    ],
+    "source": "He et al. 2020, J Sports Sci Med 19:522",
+    "note": "National Division I, male; Studies disagree on whether better players bend more; read as a range.",
+    "level": "elite",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7429436"
+   }
+  },
+  "backhand": {
+   "peak_racket_speed": {
+    "mean": 17.04,
+    "sd": 1.37,
+    "n": 18,
+    "range": [
+     13.02,
+     17.86
+    ],
+    "source": "Xia et al. 2020, Table 3",
+    "note": "male, Chinese national level I/II, shakehand; Marker on the racket at 100 Hz; our blade-centre tracking at 60 fps reads lower (about ±20%).",
+    "level": "advanced",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+   },
+   "peak_hand_accel": {
+    "mean": 194.79,
+    "sd": 19.3,
+    "n": 6,
+    "range": null,
+    "source": "Bankosz et al. 2020, IJERPH 17:5742, Table 2",
+    "note": "men, national team; Hand-worn accelerometer (IMU); ours is from video.",
+    "level": "elite",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/"
+   },
+   "forward_swing_time": {
+    "mean": 0.13,
+    "sd": 0.02,
+    "n": 18,
+    "range": null,
+    "source": "Xia et al. 2020, Table 3",
+    "note": "male, Chinese national level I/II, shakehand",
+    "level": "advanced",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+   },
+   "elbow_angle_contact": {
+    "mean": 124.6,
+    "sd": 9.39,
+    "n": 18,
+    "range": null,
+    "source": "Xia et al. 2020, Table 3 (flexion 55.43)",
+    "note": "male, Chinese national level I/II; Converted from elbow flexion (180 - flexion).",
+    "level": "advanced",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+   },
+   "elbow_angle_backswing": {
+    "mean": 96.8,
+    "sd": 5.73,
+    "n": 18,
+    "range": null,
+    "source": "Xia et al. 2020, Table 3 (flexion 83.23 at initiation)",
+    "note": "male, Chinese national level I/II; Converted from elbow flexion (180 - flexion).",
+    "level": "advanced",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+   },
+   "x_factor_max": {
+    "mean": 17.83,
+    "sd": 6.55,
+    "n": 18,
+    "range": null,
+    "source": "Xia et al. 2020, Table 3 (trunk left rotation at initiation)",
+    "note": "male, Chinese national level I/II; Shoulder-hip separation at the end of the backswing: a lower bound on the maximum.",
+    "level": "advanced",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7675628"
+   },
+   "knee_flexion_backswing": {
+    "mean": 74.12,
+    "sd": 11.27,
+    "n": 6,
+    "range": null,
+    "source": "Bankosz et al. 2020, IJERPH 17:5742, Table 2 (right knee at backswing)",
+    "note": "men, national team; Studies disagree on whether better players bend more; read as a range.",
+    "level": "elite",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7459798/"
+   }
+  }
+ },
+ "n_strokes": {
+  "forehand": 0,
+  "backhand": 0
+ },
+ "left_out": [
+  {
+   "type": "forehand",
+   "metric": "forward_path_length",
+   "reason": "published value is the RACKET path, longer than our hand (knuckle) path",
+   "source": "Mao et al. 2023, Appl Sci 13:8119"
+  },
+  {
+   "type": "forehand",
+   "metric": "pelvis_rotation",
+   "reason": "published value is the pelvis rotation RANGE over the whole stroke (backswing + forward); ours is the forward swing only",
+   "source": "He et al. 2023, Front Bioeng Biotechnol 11:1185177"
+  },
+  {
+   "type": "forehand",
+   "metric": "peak_pelvis_angvel",
+   "reason": "female juniors; already in the 'elite and advanced' literature profile",
+   "source": "Bankosz & Winiarski 2018, J Sports Sci Med 17:330, Table 2 (FH3 heavy topspin)"
+  },
+  {
+   "type": "forehand",
+   "metric": "peak_trunk_angvel",
+   "reason": "female juniors; already in the 'elite and advanced' literature profile",
+   "source": "Bankosz & Winiarski 2018, Table 2 (FH3, shoulder-girdle rotation)"
+  },
+  {
+   "type": "backhand",
+   "metric": "peak_pelvis_angvel",
+   "reason": "female juniors, SD larger than the mean",
+   "source": "Bankosz & Winiarski 2018, Table 2 (BH2)"
+  },
+  {
+   "type": "backhand",
+   "metric": "peak_trunk_angvel",
+   "reason": "female juniors, SD about half the mean",
+   "source": "Bankosz & Winiarski 2018, Table 2 (BH2)"
+  }
+ ],
+ "motion": {}
+}

@@ -1,0 +1,52 @@
+/* Coaching components (CoachView, TopTips). Prefix co- to stay out of the way of the page styles. */
+.co { display: flex; flex-direction: column; gap: 14px; }
+.co-h { margin: 0; }
+.co-headline { font-size: 1.02rem; margin: 8px 0 4px; }
+.co-line { margin: 2px 0; }
+.co-sec { margin: 0 0 8px; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.co-block { display: block; }
+.co-focus { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.co-card { background: var(--bg2); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 12px; padding: 12px 14px; }
+.co-card.r-1 { border-left-color: var(--bad); }
+.co-card-head { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.co-title { flex: 1; }
+.co-title h4 { margin: 0 0 2px; font-size: 1.02rem; }
+.co-rank { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: rgba(245,158,11,0.18); color: #fcd34d; }
+.co-card.r-1 .co-rank { background: rgba(244,63,94,0.18); color: #fda4af; }
+.co-rank.sm { width: 22px; height: 22px; font-size: 0.8rem; }
+.co-toggle { color: var(--muted); font-size: 1.2rem; width: 20px; text-align: center; }
+.co-cue { margin: 8px 0 0 42px; font-style: italic; color: #a7f3d0; }
+.co-cue.sm { margin: 2px 0; }
+.co-body { margin: 10px 0 0 42px; display: flex; flex-direction: column; gap: 8px; }
+.co-field { display: grid; grid-template-columns: 150px 1fr; gap: 10px; font-size: 0.92rem; }
+.co-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-top: 2px; }
+.co-bar { max-width: 520px; }
+.co-bar-label { margin-bottom: 1px; }
+.co-note { margin: 2px 0 0; }
+.co-jump { margin-top: 2px; }
+.co-conf { display: inline-block; font-size: 0.7rem; font-weight: 650; padding: 1px 7px; border-radius: 999px; vertical-align: middle; }
+.co-conf.c-high { background: rgba(34,197,94,0.15); color: #86efac; }
+.co-conf.c-medium { background: rgba(148,163,184,0.16); color: #e2e8f0; }
+.co-conf.c-low { background: transparent; color: var(--muted); border: 1px solid rgba(148,163,184,0.35); }
+.co-conf.c-watch { background: transparent; color: var(--muted); border: 1px dashed rgba(148,163,184,0.35); }
+.co-good { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.co-good li { display: flex; gap: 10px; background: rgba(34,197,94,0.06); border: 1px solid rgba(34,197,94,0.2); border-radius: 10px; padding: 9px 11px; }
+.co-tick { color: var(--ok); font-weight: 800; }
+.co-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.co-pick { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg2); }
+.co-pick.good { border-color: rgba(34,197,94,0.35); }
+.co-pick.bad { border-color: rgba(245,158,11,0.35); }
+.co-pick .co-label { display: inline-block; margin-right: 8px; }
+.co-pick p { margin: 6px 0 0; }
+.co-also summary, .co-caveats summary { cursor: pointer; }
+.co-also ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.co-caveats ul { margin: 6px 0; padding-left: 18px; }
+.co-top { display: flex; flex-direction: column; gap: 8px; }
+.co-top-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.co-top-row { display: flex; gap: 10px; align-items: flex-start; }
+.co-top-good { margin: 0; }
+@media (max-width: 700px) {
+  .co-field { grid-template-columns: 1fr; gap: 2px; }
+  .co-body, .co-cue { margin-left: 0; }
+  .co-picks { grid-template-columns: 1fr; }
+}

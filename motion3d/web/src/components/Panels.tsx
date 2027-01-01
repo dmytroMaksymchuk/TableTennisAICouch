@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Quality, Result, Stroke, Summary } from "../types";
 import { fmtMetric } from "../util/logic";
 import { typeColor } from "./Timeline";
@@ -131,15 +132,62 @@ function level(v: number, good: number, ok: number, higherBetter = true): "good"
   return v <= good ? "good" : v <= ok ? "mid" : "bad";
 }
 
-export function QualityBox({ q, result }: { q: Quality; result: Result }) {
-  const items = [
+export function qualityItems(q: Quality) {
+  return [
     { label: "Keypoint confidence", value: `${(q.mean_keypoint_score * 100).toFixed(0)}%`, lv: level(q.mean_keypoint_score, 0.8, 0.6), help: "Average confidence of the 2D body keypoint detector." },
     { label: "Frames tracked", value: `${(q.valid_fraction * 100).toFixed(0)}%`, lv: level(q.valid_fraction, 0.95, 0.8), help: "Share of frames where the person was found and tracking looked reliable." },
     { label: "Reprojection error", value: `${q.reprojection_px.toFixed(1)} px`, lv: level(q.reprojection_px, 8, 15, false), help: "Median distance between the 3D fit drawn back onto the video and the 2D keypoints." },
     { label: "Bone length variation", value: `${(q.bone_length_cv * 100).toFixed(0)}%`, lv: level(q.bone_length_cv, 0.08, 0.15, false), help: "How much raw bone lengths varied before they were fixed; high values mean unstable depth." },
   ];
-  const overall = items.some((i) => i.lv === "bad") ? "bad" : items.some((i) => i.lv === "mid") || q.warnings.length > 2 ? "mid" : "good";
-  const word = { good: "Good", mid: "Fair", bad: "Poor" }[overall];
+}
+
+export function qualityLevel(q: Quality): "good" | "mid" | "bad" {
+  const items = qualityItems(q);
+  return items.some((i) => i.lv === "bad") ? "bad" : items.some((i) => i.lv === "mid") || q.warnings.length > 2 ? "mid" : "good";
+}
+
+const Q_WORD = { good: "Good", mid: "Fair", bad: "Poor" } as const;
+const Q_SENTENCE = {
+  good: "Tracking was solid. Numbers are still single-camera estimates with the ± shown.",
+  mid: "Usable, but some keypoints were uncertain; treat small differences with care.",
+  bad: "Tracking struggled; numbers may be off. Re-film with more light, the whole body in view and the phone steady.",
+} as const;
+
+/** Compact quality pill for the summary; expands to the details on click. */
+export function QualityBadge({ q, result, onMore }: { q: Quality; result: Result; onMore?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const lv = qualityLevel(q);
+  return (
+    <div className="qbadge-wrap">
+      <button className={`qbadge q-${lv}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <span className="qdot" /> Measurement quality: <b>{Q_WORD[lv]}</b> <span className="caret">{open ? "▴" : "▾"}</span>
+      </button>
+      {open && (
+        <div className="qpop card">
+          <p className="small">{Q_SENTENCE[lv]}</p>
+          <div className="quality-items">
+            {qualityItems(q).map((i) => (
+              <div key={i.label} className={`qitem lv-${i.lv}`} title={i.help}>
+                <span className="qdot" />
+                <span className="qlabel">{i.label}</span>
+                <b className="mono">{i.value}</b>
+              </div>
+            ))}
+          </div>
+          {q.warnings.length > 0 && <ul className="warnings">{q.warnings.map((w, k) => <li key={k}>{w}</li>)}</ul>}
+          <p className="small muted">Camera focal length {result.camera.focal_source === "default" ? "assumed (default)" : result.camera.focal_source} · {result.video.fps.toFixed(0)} fps.{" "}
+            {onMore && <button className="linklike" onClick={onMore}>All details</button>}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function QualityBox({ q, result }: { q: Quality; result: Result }) {
+  const items = qualityItems(q);
+  const overall = qualityLevel(q);
+  const word = Q_WORD[overall];
   return (
     <section className={`quality q-${overall}`} aria-label="Measurement quality">
       <div className="quality-head">

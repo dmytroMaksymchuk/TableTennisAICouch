@@ -42,6 +42,8 @@ class Fit3D:
     reproj_px: float
     raw_bone_cv: float
     depth_scale: float
+    depth_rel: np.ndarray | None = None  # F x J depth target relative to the pelvis (m), diagnostic
+    kp2d_display: np.ndarray | None = None  # F x J x 2 smoothed keypoints for drawing (smooth_2d_display)
 
 
 # ---------------------------------------------------------------- 2D clean-up
@@ -97,6 +99,61 @@ def fill_gaps(x: np.ndarray, valid: np.ndarray, max_gap: int) -> tuple[np.ndarra
     return x, v
 
 
+def smooth_2d_display(kp: np.ndarray, sc: np.ndarray, valid: np.ndarray, fps: float, px_per_m: float) -> np.ndarray:
+    """Steadier 2D keypoints for drawing on the video (the fit itself uses the raw ones).
+
+    Per joint: low-confidence points (< 0.3) and isolated spikes (> 40 px off a 9-frame median with
+    score < 0.6) are replaced by linear interpolation over at most 0.3 s; then the speed-adaptive
+    zero-lag filter of kinematics.adaptive_lowpass (near-raw above ~2 m/s, 3 Hz when still), with the
+    speed thresholds converted to pixels at the subject's distance."""
+    from scipy.ndimage import median_filter
+
+    from .kinematics import adaptive_lowpass
+    kp = kp.astype(np.float64).copy()
+    F = len(kp)
+    if F < 16:
+        return kp
+    med = median_filter(kp, size=(9, 1, 1), mode="nearest")
+    off = np.linalg.norm(kp - med, axis=-1)
+    bad = (sc < 0.3) | ((off > 40.0) & (sc < 0.6)) | ~valid[:, None]
+    max_gap = int(round(0.3 * fps))
+    for j in range(kp.shape[1]):
+        good = ~bad[:, j]
+        if good.sum() < 2:
+            continue
+        x, _ = fill_gaps(kp[:, j], good, max_gap)
+        kp[:, j] = x
+    return adaptive_lowpass(kp, fps, hi_hz=min(24.0, 0.4 * fps), lo_hz=3.0, v_lo=0.6 * px_per_m, v_hi=2.0 * px_per_m)
+
+
+# ---------------------------------------------------------------- depth target clean-up
+
+# joints whose depth comes from per-frame RTMW3D offsets to a parent joint (see lifter.relative_depth)
+from .lifter import PARENT as CHILD_PARENT  # noqa: E402
+
+
+def smooth_child_depth(dz: np.ndarray, fps: float, cutoff_hz: float = 4.0) -> np.ndarray:
+    """Robustly low-pass the depth offsets of hands/feet/ears relative to their parent joint.
+
+    Those offsets come from the per-frame RTMW3D depth and flicker by 3-8 cm RMS above 6 Hz (the
+    MotionBERT joints by 1-3 mm), which made feet slide and hands wobble in depth. The offset's size
+    is fixed by the bone length and the 2D keypoints in the fit anyway; the target only has to say
+    in front or behind, which changes slowly. Median (5 frames) against spikes, then zero-lag
+    Butterworth."""
+    from scipy.ndimage import median_filter
+
+    from .kinematics import lowpass
+    dz = dz.copy()
+    med = max(3, int(round(5 * fps / 60.0)) | 1)
+    for n, p in CHILD_PARENT.items():
+        j, k = S.IDX[n], S.IDX[p]
+        off = median_filter(dz[:, j] - dz[:, k], size=med, mode="nearest")
+        if len(off) > 15:
+            off = lowpass(off, fps, cutoff_hz)
+        dz[:, j] = dz[:, k] + off
+    return dz
+
+
 # ---------------------------------------------------------------- fit
 
 # depth_source -> MotionBERT checkpoints whose relative depth is averaged ([] = RTMW3D depth only).
@@ -141,13 +198,16 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         device: str = "cuda", iters: int = 1500, progress=None, depth_source: str = "motionbert",
         w_depth: float = 3.0, learn_depth_scale: bool = False, w_smooth: float = 0.5, w_pz: float = 0.5,
         floor: str = "blend", up_cam: np.ndarray | None = None,
-        floor_plane_cam: tuple[np.ndarray, float] | None = None, w_floor: float = 0.0) -> Fit3D:
+        floor_plane_cam: tuple[np.ndarray, float] | None = None, w_floor: float = 0.0,
+        child_depth_hz: float = 4.0) -> Fit3D:
     """up_cam / floor_plane_cam (optional, e.g. from a table calibration, eval/table/): world up as a camera-frame
     unit vector, or the floor plane (n, d) with n . X + d = 0 in camera metres (n = up). Either replaces the
     feet-based floor direction; floor_plane_cam also fixes the floor height (only meaningful when the metric
     scale of the calibration and of the height prior agree). Defaults (None) keep the feet-based frame.
     w_floor > 0 (with floor_plane_cam): extra loss pulling the lowest foot point of every frame onto that floor
-    (3 cm above it, sigma 2 cm), which makes the absolute distance observable without the height prior."""
+    (3 cm above it, sigma 2 cm), which makes the absolute distance observable without the height prior.
+    child_depth_hz: low-pass (Hz) for the depth offsets of hands, feet and ears relative to their parent joint
+    (see smooth_child_depth); 0 keeps the raw per-frame offsets."""
     import torch
 
     F = len(track.valid)
@@ -194,6 +254,8 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         if depth_source == "mb_rtm_avg":  # test-time average of MotionBERT and RTMW3D relative depth
             dzs.append(dz)
         dz = np.mean(dzs, axis=0)
+    if child_depth_hz > 0:
+        dz = smooth_child_depth(dz, track.fps, child_depth_hz)
 
     Z0 = zr[:, None] + dz
     X0 = (kp[..., 0] - cx) * Z0 / f
@@ -293,7 +355,8 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         joints_world=Pw, joints_cam=Pc, kp2d=kp, score=sc, valid=valid,
         bone_lengths={n: float(Lf[i]) for i, (n, _, _) in enumerate(S.BONES)},
         R_world=R, origin_cam=origin, focal_px=f, pitch_deg=pitch, reproj_px=reproj,
-        raw_bone_cv=raw_cv, depth_scale=float(np.exp(log_dscale.item())),
+        raw_bone_cv=raw_cv, depth_scale=float(np.exp(log_dscale.item())), depth_rel=dz,
+        kp2d_display=smooth_2d_display(kp, sc, valid, track.fps, px_per_m),
     )
 
 

@@ -9,7 +9,9 @@ Inputs are resampled to 50 Hz (Human3.6M's rate) and the output back to the vide
 
 from __future__ import annotations
 
+import hashlib
 import logging
+from collections import OrderedDict
 from functools import partial
 
 import numpy as np
@@ -54,7 +56,10 @@ def _load(device, variant: str = "ft_h36m"):
     from .third_party.motionbert.DSTformer import DSTformer
 
     v = VARIANTS[variant]
-    path = hf_hub_download(HF_REPO, v["file"])
+    try:  # no network round trip when the weights are already in the Hugging Face cache
+        path = hf_hub_download(HF_REPO, v["file"], local_files_only=True)
+    except Exception:
+        path = hf_hub_download(HF_REPO, v["file"])
     m = DSTformer(dim_in=3, dim_out=3, dim_feat=v["dim_feat"], dim_rep=512, depth=5, num_heads=8, mlp_ratio=v["mlp_ratio"],
                   norm_layer=partial(nn.LayerNorm, eps=1e-6), maxlen=243, num_joints=17)
     ck = torch.load(path, map_location="cpu", weights_only=False)
@@ -90,10 +95,39 @@ def _flip(x: np.ndarray) -> np.ndarray:
     return y
 
 
+_lift_cache: "OrderedDict[str, np.ndarray]" = OrderedDict()
+LIFT_CACHE_SIZE = 6
+
+
+def _lift_key(kp, sc, fps, width, height, variant) -> str:
+    h = hashlib.sha1()
+    for a in (kp, sc):
+        a = np.ascontiguousarray(a, dtype=np.float64)
+        h.update(str(a.shape).encode())
+        h.update(a.tobytes())
+    h.update(f"{fps:.6f}|{width}|{height}|{variant}".encode())
+    return h.hexdigest()
+
+
 def lift(kp: np.ndarray, sc: np.ndarray, fps: float, width: int, height: int, device: str = "cuda",
          variant: str = "ft_h36m") -> np.ndarray:
     """Returns H36M-17 root-relative 3D, F x 17 x 3, in units of min(width, height)/2 pixels at the
-    subject's depth (x right, y down, z away from the camera)."""
+    subject's depth (x right, y down, z away from the camera).
+
+    Results are memoised in-process on the exact inputs (a re-analysis with another height or handedness
+    feeds MotionBERT the same 2D keypoints)."""
+    key = _lift_key(kp, sc, fps, width, height, variant)
+    if key in _lift_cache:
+        _lift_cache.move_to_end(key)
+        return _lift_cache[key].copy()
+    out = _lift(kp, sc, fps, width, height, device, variant)
+    _lift_cache[key] = out
+    while len(_lift_cache) > LIFT_CACHE_SIZE:
+        _lift_cache.popitem(last=False)
+    return out.copy()
+
+
+def _lift(kp, sc, fps, width, height, device, variant) -> np.ndarray:
     import torch
 
     dev = device if (device == "cuda" and torch.cuda.is_available()) else "cpu"
