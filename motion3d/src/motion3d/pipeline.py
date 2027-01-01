@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 Progress = Callable[[str, float], None]
 MAX_STROKE_TURN_DEG = 120.0  # a hip turn larger than this in one "swing" is the player turning round
 RACKET_MIN_DETECTED = 0.6  # hide racket speed when the blade was seen in fewer of the frames before contact
+MAX_FIT_REPROJ_PX = 40.0  # a diverged fit (seen at ~1500 px on a steep overhead view); normal clips are 3-8 px
 
 
 def _r(x, nd=3):
@@ -95,6 +96,10 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
     fitres = FT.fit(track, height_m=height_m, focal_px=focal_px, device=device, iters=fit_iters, depth_source=depth_source,
                     progress=lambda i, n: prog("Fitting 3D skeleton", 0.66 + 0.24 * i / n))
     lap("fit")
+    if not np.isfinite(fitres.reproj_px) or fitres.reproj_px > MAX_FIT_REPROJ_PX:
+        raise RuntimeError(f"3D fit failed (skeleton drawn back onto the video is {fitres.reproj_px:.0f} px off the body). "
+                           "Steep camera angles or the player leaving the frame cause this: film side-on at hip-chest height "
+                           "with the whole body in view.")
     fps = track.fps
     P_raw = fitres.joints_world
     valid = fitres.valid
