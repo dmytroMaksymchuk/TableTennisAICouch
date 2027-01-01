@@ -418,6 +418,26 @@ def _strokes_text(ids: list[int], n_total: int) -> str:
 
 # ---------------------------------------------------------------- main entry
 
+def coaching_blocked(result: dict) -> str | None:
+    """Reason not to give technique advice, or None. Mirrors the web app's "Poor" quality level
+    (web/src/components/Panels.tsx qualityLevel) and adds a frame-rate floor."""
+    q = result.get("quality", {})
+    fps = float(result.get("video", {}).get("fps") or 0)
+    reasons = []
+    if q.get("mean_keypoint_score", 1) < 0.6:
+        reasons.append("the body keypoints were uncertain")
+    if q.get("valid_fraction", 1) < 0.8:
+        reasons.append("the player was lost in too many frames")
+    if q.get("reprojection_px", 0) > 15 or q.get("bone_length_cv", 0) > 0.15:
+        reasons.append("the 3D fit was unstable")
+    if 0 < fps < 30:
+        reasons.append(f"the video is {fps:.0f} fps, too slow for fast swings")
+    if not reasons:
+        return None
+    return ("measurement quality is too low (" + "; ".join(reasons) + "), so any tip could come from the footage rather "
+            "than the technique. Film side-on, whole body in view, phone steady, at 60 fps or more.")
+
+
 def coach(result: dict, ref=None) -> dict:
     """Coaching for every stroke type with >= 3 strokes. Returns the `Coaching` object (SCHEMA.md)."""
     _derived(result)
@@ -430,6 +450,12 @@ def coach(result: dict, ref=None) -> dict:
         out["by_type"][typ] = _coach_type(result, ss, typ, ref)
     main = max(out["by_type"], key=lambda t: out["by_type"][t]["n"], default=None)
     out["main_type"] = main
+    why_not = coaching_blocked(result)
+    if why_not:  # measurement too weak to coach from: keep per-stroke notes, drop advice and praise
+        out["blocked"] = why_not
+        for c in out["by_type"].values():
+            c["focus"], c["also"], c["strengths"] = [], [], []
+            c["headline"] = f"No coaching for this video: {why_not}"
     out["headline"] = out["by_type"][main]["headline"] if main else (
         "Not enough strokes of one kind to coach (need at least 3 forehands or backhands)." if strokes else "No strokes found.")
     return out

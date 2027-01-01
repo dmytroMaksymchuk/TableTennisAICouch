@@ -106,3 +106,14 @@ def test_new_metrics_on_synthetic_swing():
     assert 35 < m["swing_up_angle"] < 55
     assert abs(m["stance_width"] - 0.8) < 0.02
     assert 0 <= m["weight_rear_backswing"] <= 1
+
+
+def test_coaching_blocked_on_poor_quality():
+    from motion3d import coaching
+    good = {"quality": {"mean_keypoint_score": 0.8, "valid_fraction": 0.96, "reprojection_px": 5, "bone_length_cv": 0.03},
+            "video": {"fps": 60}}
+    assert coaching.coaching_blocked(good) is None
+    low_fps = {**good, "video": {"fps": 24}}
+    assert "24 fps" in coaching.coaching_blocked(low_fps)
+    bad_kp = {**good, "quality": {**good["quality"], "mean_keypoint_score": 0.55}}
+    assert "keypoints" in coaching.coaching_blocked(bad_kp)

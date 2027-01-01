@@ -198,6 +198,7 @@ type Coaching = {
   main_type: string | null;      // stroke type with most strokes
   by_type: Record<string, CoachType>;   // forehand / backhand with >= 3 strokes
   caveats: string[];
+  blocked?: string;   // why no advice is given: quality "Poor" (keypoints < 0.6, tracked < 80 %, reproj > 15 px, bone CV > 0.15) or fps < 30; focus/also/strengths are then empty
 };
 type CoachType = {
   n: number; headline: string;

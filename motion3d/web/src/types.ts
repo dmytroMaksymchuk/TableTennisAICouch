@@ -185,6 +185,7 @@ export type Coaching = {
   version: 1;
   ref_id: string | null;
   headline: string;
+  blocked?: string; // set when measurement quality is too low to coach (no focus items or praise)
   main_type: string | null;
   by_type: Record<string, CoachType>;
   caveats: string[];
