@@ -44,6 +44,7 @@ NEUTRAL_DEG = 15.0               # |face angle| below this -> neutral
 MIN_DIAM_PX = 30.0               # smaller blobs are not used
 MAX_STREAK = 1.3                 # a / r_px above this with the long axis along the motion -> streaked (blurred)
 CLASSES = ("closed", "neutral", "open")
+RED_SCENE_MAX = 0.02             # above this fraction of red-rubber-coloured background pixels red blobs are ignored
 W_FOREARM = 1.0                  # tilt prior weight: implied handle continues the forearm
 W_RIM = 1.5                      # tilt cue weight per px of rim-width difference (times its consistency)
 RIM_MIN_PX = 1.5                 # smaller rim-width differences are ignored
@@ -193,6 +194,24 @@ def _streaked(el: dict, r_px: float, v_img: np.ndarray) -> bool:
     return abs(el["major"] @ (v_img / sp)) > 0.6
 
 
+def scene_red_fraction(video_path, n: int = 7) -> float:
+    """Fraction of pixels that pass racket2d.red_map in the median of n frames spread over the video (static scene).
+    A red floor (common in halls) gives ~0.2; a normal room ~0."""
+    cap = cv2.VideoCapture(str(video_path))
+    N = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    ims = []
+    for t in np.linspace(0, max(N - 1, 0), n).astype(int):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(t))
+        ok, im = cap.read()
+        if ok:
+            ims.append(cv2.resize(im, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA))
+    cap.release()
+    if not ims:
+        return 0.0
+    med = np.median(np.stack(ims), axis=0).astype(np.uint8)
+    return float(R2.red_map(med).mean())
+
+
 # ----------------------------------------------------------------------------------------------- main
 def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict], fps: float, hand: str = "right",
                       pose=None, fc: R2.FrameCache | None = None, n_mc: int = 200, keep_frames: bool = False,
@@ -235,6 +254,7 @@ def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict],
 
     plan = sorted({t for s in strokes for t in range(max(s["frames"]["contact"] - PRE, 0) - 15,
                                                       min(s["frames"]["contact"] + POST, T - 1) + 16)})
+    red_scene = scene_red_fraction(video_path)  # a red floor / wall makes red-rubber blobs meaningless
     if measurements is None:
         fc = fc or R2.FrameCache(str(video_path), plan=plan)
 
@@ -273,7 +293,7 @@ def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict],
     for rows, _ in meas.values():
         for row in rows:
             el = row["el"]
-            if el is None or not np.isfinite(row["v"]).all():
+            if el is None or not np.isfinite(row["v"]).all() or (row["kind"] == "red" and red_scene > RED_SCENE_MAX):
                 continue
             r_nom = R_BLADE * f / row["Z"]
             if np.linalg.norm(row["v"]) < 0.25 * r_nom and el["fill"] > 0.75 and 2 * el["a"] >= MIN_DIAM_PX:
@@ -286,7 +306,7 @@ def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict],
     for rows, _ in meas.values():
         for row in rows:
             el = row["el"]
-            if el is None or not np.isfinite(row["v"]).all():
+            if el is None or not np.isfinite(row["v"]).all() or (row["kind"] == "red" and red_scene > RED_SCENE_MAX):
                 continue
             row["r_px"] = k_scale * R_BLADE * f / row["Z"]
             sp = float(np.linalg.norm(row["v"]))
@@ -317,6 +337,9 @@ def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict],
                 continue
             r_px = k_scale * R_BLADE * f / row["Z"]
             row["r_px"] = r_px
+            if not (0.5 * r_px <= el["a"] <= 1.8 * r_px) or (row["kind"] == "red" and red_scene > RED_SCENE_MAX):
+                row["rejected"] = True  # arm / floor / partial blob, or red rubber on a red background
+                continue
             v = row["v"] if np.isfinite(row["v"]).all() else np.zeros(2)
             smear = e_exp * float(np.linalg.norm(v))
             row["smear_px"] = smear
@@ -331,7 +354,7 @@ def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict],
         per[s["id"]] = (cands, mus, hax, good)
 
     rng = np.random.default_rng(seed)
-    out = {"r_scale": round(k_scale, 3), "n_scale_frames": len(ratios), "exposure_frac": round(e_exp, 3),
+    out = {"red_scene_fraction": round(red_scene, 4), "r_scale": round(k_scale, 3), "n_scale_frames": len(ratios), "exposure_frac": round(e_exp, 3),
            "per_stroke": {}}
     votes: dict[str, list] = {}
     for s in strokes:
@@ -373,6 +396,8 @@ def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict],
         nh = n_red_w[near] * [1.0, 0.0, 1.0]
         vote = float((np.sign(nh @ vu) * wq).sum()) if len(near) else 0.0
         hit = "red" if vote > 0 else ("black" if vote < 0 else None)
+        if not good[near].any():
+            hit = None  # only blurred / unusable frames near contact: do not guess the face
         sgn = 1.0 if hit != "black" else -1.0
         n_hit_w = sgn * n_red_w
         ang = face_angle(n_hit_w)
@@ -416,10 +441,14 @@ def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict],
                 s2 = max(float((wts * resid ** 2).sum() / max(len(win) - 2, 1)), 1.0)
                 a_hat, a_unc = float(beta[0]), float(math.sqrt(cov[0, 0] * s2))
                 a_unc = max(a_unc, float(np.median(unc[win])) / math.sqrt(len(win)))
+                if not (ts[win].min() - 2 <= bc <= ts[win].max() + 2) or abs(a_hat) > 90:  # no long extrapolation
+                    j = win[np.argmin(np.abs(ts[win] - bc))]
+                    a_hat, a_unc = float(ang[j]), float(unc[j]) + 6.0 * abs(ts[j] - bc)
             else:
                 j = win[np.argmin(np.abs(ts[win] - bc))]
                 a_hat = float(ang[j])
                 a_unc = float(unc[j]) + 6.0 * abs(ts[j] - bc)
+            a_hat = float(np.clip(a_hat, -90, 90))
             a_unc = math.hypot(a_unc, 5.0)  # floor: the blade is not exactly a circle, hand occlusion, grip
             cls, prob = classify(a_hat, a_unc)
             est = {"face_angle_deg": round(a_hat, 1), "face_angle_unc_deg": round(a_unc, 1), "face_class": cls,
@@ -435,14 +464,15 @@ def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict],
                 "face_angle_deg": np.round(ang, 1).tolist(),
                 "face_angle_unc_deg": np.round(unc, 1).tolist(),
                 "good": good.tolist(),
-                "visible_face": [("red" if r["kind"] == "red" else "black") if r["el"] is not None else None for r in rows],
+                "visible_face": [("red" if r["kind"] == "red" else "black") if cands[i] is not None else None
+                                 for i, r in enumerate(rows)],
             },
         }
         rec = _nan_to_none(rec)
         if keep_frames:
             rec["debug"] = {"rows": rows, "cands": cands, "sel": sel, "margin": margin, "hax": hax, "mus": mus}
         out["per_stroke"][s["id"]] = rec
-        if hit:
+        if hit and quality != "none":
             votes.setdefault(s.get("type", "unknown"), []).append(hit)
     out["hitting_face"] = {k: max(set(v), key=v.count) for k, v in votes.items()}
     if keep_frames:

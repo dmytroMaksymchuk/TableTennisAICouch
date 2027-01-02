@@ -815,3 +815,50 @@ def to_table_frame(P_world: np.ndarray, tbl: dict) -> np.ndarray:
     o = np.array(tbl["origin"]); xa = np.array(tbl["x_axis"]); za = np.array(tbl["z_axis"])
     q = P_world - o
     return np.stack([q @ xa, q @ za, q[..., 1]], -1)
+
+
+def calib_from_taps(px: np.ndarray, w: int, h: int, focal_default: float) -> tuple[TableCal | None, dict]:
+    """4 tapped points going round the table top: the two corners at the player's end of the table (an edge
+    1.525 m long), then the two far points on the same sides: the far corners, or where the side lines meet the
+    net when the far half is hidden. Tries full / half table and both turning directions, and keeps the layout
+    whose focal length (from the homography) is closest to a normal phone lens and whose table faces up."""
+    px = np.asarray(px, float)
+    best, best_score, tried = None, np.inf, []
+    for half in (False, True):
+        Lx = HALF_L if half else TABLE_L
+        for long_first in (False,):
+            if long_first:
+                obj = np.array([[0, 0, 0], [Lx, 0, 0], [Lx, TABLE_W, 0], [0, TABLE_W, 0]], float)
+            else:   # first edge = table end (width), then along the sides
+                obj = np.array([[0, 0, 0], [0, TABLE_W, 0], [Lx, TABLE_W, 0], [Lx, 0, 0]], float)
+            for mirror in (False, True):
+                o = obj.copy()
+                if mirror:
+                    o[:, 1] = TABLE_W - o[:, 1]
+                try:
+                    Hm, _ = cv2.findHomography(o[:, :2], px, 0)
+                    f = focal_from_homography(Hm, w, h)
+                except Exception:  # noqa: BLE001
+                    continue
+                if not np.isfinite(f):
+                    continue
+                cal = calib_from_corners(px, w, h, obj=o, focal_px=f)
+                up_ok = cal.R[:, 2] @ np.array([0, -1.0, 0]) > 0.5
+                score = abs(np.log(f / focal_default)) + (0 if up_ok else 10) + (0 if plausible(cal) else 5)
+                tried.append({"half": half, "long_first": long_first, "mirror": mirror, "f": round(float(f), 1),
+                              "score": round(float(score), 3)})
+                if score < best_score:
+                    best, best_score = cal, score
+    if best is None or best_score > 1.0:
+        # focal not recoverable: fix the default focal and pick the layout with the least reprojection error
+        for half in (False, True):
+            Lx = HALF_L if half else TABLE_L
+            for long_first in (False,):
+                obj = (np.array([[0, 0, 0], [Lx, 0, 0], [Lx, TABLE_W, 0], [0, TABLE_W, 0]], float) if long_first else
+                       np.array([[0, 0, 0], [0, TABLE_W, 0], [Lx, TABLE_W, 0], [Lx, 0, 0]], float))
+                cal = calib_from_corners(px, w, h, obj=obj, focal_px=focal_default)
+                sc = cal.reproj_px + (0 if plausible(cal) else 50)
+                if sc < best_score + 100 and (best is None or sc < getattr(best, "_sc", np.inf)):
+                    cal._sc = sc  # type: ignore[attr-defined]
+                    best = cal
+    return best, {"method": "taps", "tried": tried}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import logging
 import gzip
 import math
@@ -81,6 +82,17 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         prog("Converting video", 0.01)
         normalize(src_video, vid)
     info = probe(vid)
+    # the soundtrack (ball clicks) for contact timing and rallies; video.mp4 itself has no audio
+    wav = job_dir / "audio.wav"
+    src_any = src_video or next((p_ for p_ in job_dir.glob("source.*")), None)
+    if not wav.exists() and src_any is not None:
+        try:
+            from . import audio as AU
+            if AU.has_audio(src_any):
+                subprocess.run([AU._ffmpeg(), "-y", "-v", "error", "-i", str(src_any), "-vn", "-ac", "1", "-ar", "48000",
+                                "-c:a", "pcm_s16le", str(wav)], check=True)
+        except Exception as e:  # noqa: BLE001
+            log.warning("audio extraction failed: %s", e)
     lap("video")
 
     pose_path = job_dir / "pose.npz"
@@ -93,6 +105,27 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         track.save(pose_path)
     lap("pose")
 
+    # table first: a calibration from tapped corners (or a clear 4-corner top) also gives the focal length
+    prog("Finding the table", 0.655)
+    cal, tinfo = None, {}
+    try:
+        from . import table as TB
+        from .fit import default_focal
+        f_def = focal_px or default_focal(track.width, track.height)
+        if table_corners:
+            cal, tinfo = TB.calib_from_taps(np.asarray(table_corners, float), track.width, track.height, f_def)
+            tinfo["method"] = "user_taps"
+        else:
+            cal, tinfo = TB.calibrate(vid, track, f_def)
+        if cal is not None and not TB.plausible(cal):
+            log.info("table calibration rejected: %s", cal.summary())
+            cal = None
+        if cal is not None and focal_px is None and cal.method.startswith("corners"):
+            focal_px = float(cal.focal_px)
+    except Exception as e:  # never fail the analysis because of the table
+        log.warning("table calibration failed: %s", e)
+        cal = None
+    lap("table")
     prog("Fitting 3D skeleton", 0.66)
     fitres = FT.fit(track, height_m=height_m, focal_px=focal_px, device=device, iters=fit_iters, depth_source=depth_source,
                     progress=lambda i, n: prog("Fitting 3D skeleton", 0.66 + 0.24 * i / n))
@@ -102,27 +135,22 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
                            "Steep camera angles or the player leaving the frame cause this: film side-on at hip-chest height "
                            "with the whole body in view.")
     fps = track.fps
-    # table: camera calibration from the table, placed in the world frame relative to the planted feet
-    prog("Finding the table", 0.905)
     scene: dict = {}
-    try:
-        from . import table as TB
-        px_m = fitres.focal_px / float(np.median(fitres.joints_cam[fitres.valid][:, S.IDX["l_hip"], 2]))
-        if table_corners:
-            cal = TB.calib_from_corners(np.asarray(table_corners, float), track.width, track.height, focal_px=None)
-            tinfo = {"method": "user_corners"}
-        else:
-            cal, tinfo = TB.calibrate(vid, track, fitres.focal_px)
-        if cal is not None and TB.plausible(cal):
-            con = FT.foot_contacts(fitres.kp2d, fitres.score, fitres.valid, fps, px_m)
-            scene["table"] = TB.scene_table(cal, fitres.joints_cam, fitres.kp2d, fitres.score, fitres.valid, fitres.R_world,
-                                            fitres.origin_cam, fps, fitres.focal_px, track.width, track.height, con, FT.FOOT_POINTS)
-            scene["table"]["source"] = tinfo.get("method")
-        else:
-            log.info("table not found: %s", {k: v for k, v in tinfo.items() if k != "mc"})
-    except Exception as e:  # never fail the analysis because of the table
-        log.warning("table calibration failed: %s", e)
-    lap("table")
+    if cal is not None:
+        try:
+            px_m = fitres.focal_px / float(np.median(fitres.joints_cam[fitres.valid][:, S.IDX["l_hip"], 2]))
+            con = FT.foot_contacts(fitres.kp2d, fitres.score, fitres.valid, track.fps, px_m)
+            tb = TB.scene_table(cal, fitres.joints_cam, fitres.kp2d, fitres.score, fitres.valid, fitres.R_world,
+                                fitres.origin_cam, track.fps, fitres.focal_px, track.width, track.height, con, FT.FOOT_POINTS)
+            tb["source"] = tinfo.get("method")
+            # the body's depth is ~15-20 % off on low views; a much larger foot offset means a wrong calibration
+            if tinfo.get("method") == "user_taps" or float(np.hypot(tb["foot_offset_m"][0], tb["foot_offset_m"][2])) < 1.2:
+                scene["table"] = tb
+            else:
+                log.info("table placement rejected (feet %.2f m off the calibrated floor)",
+                         float(np.hypot(tb["foot_offset_m"][0], tb["foot_offset_m"][2])))
+        except Exception as e:  # noqa: BLE001
+            log.warning("table placement failed: %s", e)
     P_raw = fitres.joints_world
     valid = fitres.valid
 
@@ -152,6 +180,28 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
                             "uncertainty": metric_uncertainty(k, v)} for k, v in mets.items()},
         })
 
+    # ball contact from the sound of the hit (3-5 ms vs hand-labelled contacts, eval/audio) where it is clear
+    rallies = []
+    if wav.exists() and strokes:
+        try:
+            from . import audio as AU
+            smp, sr = AU.load_audio(wav)
+            evs = AU.onsets(smp, sr)
+            dist = float(np.median(fitres.joints_cam[valid][:, S.IDX["l_hip"], 2]))
+            off = dist / 343.0  # sound travel time to the phone
+            ct = AU.contact_times(evs, [(s["frames"]["contact"] / fps, 0.15) for s in strokes], offset=off)
+            for s, c in zip(strokes, ct):
+                if c is not None:
+                    s["ball_contact_frame"] = round(c["t"] * fps, 2)
+                    s["contact_source"] = "sound"
+                    s["contact_confidence"] = round(c["confidence"], 2)
+                else:
+                    s["contact_source"] = "arm"
+            hits = [e["t"] - off for e in evs if e.get("kind") == "hit"]
+            rallies = [{k: round(v, 3) if isinstance(v, float) else v for k, v in r.items()}
+                       for r in AU.rallies(hits, len(valid) / fps, pose_activity=ser["hand_speed"], activity_fps=fps)]
+        except Exception as e:  # noqa: BLE001
+            log.warning("audio analysis failed: %s", e)
     lap("strokes")
     # racket head (experimental): colour tracking of the blade around each contact
     rk = None
@@ -251,6 +301,7 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         "series_meta": meta,
         "strokes": strokes,
         "summary": {"n_strokes": len(strokes), "by_type": by_type},
+        "rallies": rallies,
         "quality": {
             "mean_keypoint_score": round(float(track.score[track.valid][:, S.WB_INDEX].mean()), 3),
             "valid_fraction": round(vf, 3),

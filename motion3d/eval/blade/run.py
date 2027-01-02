@@ -31,7 +31,10 @@ def main(job: Path, fitp: Path, tag: str, offsets=(-6, -5, -4, -3, -2, -1, 0, 1)
     r = json.loads((job / "result.json").read_text())
     fz = dict(np.load(fitp))
     tr = PoseTrack.load(job / "pose.npz")
-    strokes = r["strokes"]
+    snap = OUT / f"{tag}_strokes.json"  # the job may be re-analysed by others: freeze the strokes used here
+    if not snap.exists():
+        snap.write_text(json.dumps([{k: s[k] for k in ("id", "type", "frames", "ball_contact_frame")} for s in r["strokes"]]))
+    strokes = json.loads(snap.read_text())
     fps, W, H = r["video"]["fps"], r["video"]["width"], r["video"]["height"]
     hand = r["subject"]["handedness"]
     cache = OUT / f"{tag}_racket.pkl"
@@ -73,7 +76,7 @@ def main(job: Path, fitp: Path, tag: str, offsets=(-6, -5, -4, -3, -2, -1, 0, 1)
             if el is not None:
                 ctr = el["center"]
             R = 110 if W > 1500 else 80
-            x, y = int(ctr[0]), int(ctr[1])
+            x, y = int(np.clip(ctr[0], 0, W - 1)), int(np.clip(ctr[1], 0, H - 1))
             pad = cv2.copyMakeBorder(img, R, R, R, R, cv2.BORDER_CONSTANT)
             crop = np.ascontiguousarray(pad[y:y + 2 * R, x:x + 2 * R])
             raw = crop.copy()

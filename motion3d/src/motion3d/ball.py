@@ -66,7 +66,7 @@ class Params:
     max_cands: int = 12              # per frame, best by score
     body_score: float = 0.3          # keypoint confidence to draw it into the body mask
     gap_s: float = 0.1               # bridge missing detections up to this long
-    min_det: int = 5                 # detections per accepted track
+    min_det: int = 6                 # detections per accepted track
     seg_tol_px: float = 3.0          # parabola residual (full-res px) beyond which a track is split ...
     seg_tol_rel: float = 0.18        # ... or this fraction of the expected ball diameter, whichever is larger
     pose_track: Any = None           # unused, for symmetry
@@ -235,7 +235,7 @@ FEET = slice(17, 23)
 
 
 def body_mask(kp: np.ndarray, sc: np.ndarray, shape: tuple[int, int], scale: float, hand: str, thick: float,
-              thr: float = 0.3) -> np.ndarray:
+              thr: float = 0.3, hand_r: float = 0.0) -> np.ndarray:
     """uint8 mask (1 = player's body) at detection resolution.
 
     Convex hull of the body, feet and free-arm keypoints, dilated by ``thick``, plus the torso. The racket
@@ -271,15 +271,19 @@ def body_mask(kp: np.ndarray, sc: np.ndarray, shape: tuple[int, int], scale: flo
         disc = np.zeros_like(m)
         cv2.circle(disc, (int(c[0]), int(c[1])), int(t * 2.2), 1, -1)
         m[(disc > 0) & (torso == 0)] = 0
+        # the hand itself (skin, fingers) moves with the racket: mask the hand keypoints tightly
+        r_h = max(2, int(round(hand_r)))
+        for q in list(hp) + ([P[rk_wr]] if ok[rk_wr] else []):
+            cv2.circle(m, (int(q[0]), int(q[1])), r_h, 1, -1)
     return m
 
 
 # ---------------------------------------------------------------------------------------------- detector
 def _components(mask: np.ndarray, d0: float):
     """Connected components that look like a ball or its blur streak (low-res px)."""
-    k, lab, st, cen = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    k, lab, st, cen = cv2.connectedComponentsWithStatsWithAlgorithm(mask, 8, cv2.CV_32S, cv2.CCL_BBDT)
     out = []
-    amin = max(2.0, 0.12 * d0 * d0)
+    amin = max(3.0, 0.25 * d0 * d0)
     amax = 0.785 * (2.2 * d0) ** 2 * 6
     for i in range(1, k):
         a = st[i, cv2.CC_STAT_AREA]
@@ -293,13 +297,12 @@ def _components(mask: np.ndarray, d0: float):
 
 
 def _moments(wt: np.ndarray):
-    s = wt.sum()
+    M = cv2.moments(wt)
+    s = M["m00"]
     if s <= 0:
         return None
-    ys, xs = np.mgrid[0:wt.shape[0], 0:wt.shape[1]]
-    cx, cy = (wt * xs).sum() / s, (wt * ys).sum() / s
-    dx, dy = xs - cx, ys - cy
-    cxx, cyy, cxy = (wt * dx * dx).sum() / s, (wt * dy * dy).sum() / s, (wt * dx * dy).sum() / s
+    cx, cy = M["m10"] / s, M["m01"] / s
+    cxx, cyy, cxy = M["mu20"] / s, M["mu02"] / s, M["mu11"] / s
     tr, det = cxx + cyy, cxx * cyy - cxy * cxy
     disc = np.sqrt(max(tr * tr / 4 - det, 0.0))
     l1, l2 = tr / 2 + disc, max(tr / 2 - disc, 0.0)
@@ -358,14 +361,17 @@ class Detector:
         angle (rad), contrast, area (low-res px)."""
         p = self.p
         bg = self.bg
-        y16 = ys.astype(np.int16)
-        dbg = y16 - bg
-        dmot = np.maximum(cv2.absdiff(ys, ys_p), cv2.absdiff(ys, ys_n))
-        bright = dbg > p.t_bg
-        orange = (v > 150) & (u < 118) & (np.abs(dbg) > p.t_bg // 2)
-        m = ((bright | orange) & (dmot > p.t_motion)).astype(np.uint8)
+        T = cv2.THRESH_BINARY
+        bright = cv2.threshold(cv2.subtract(ys, bg), p.t_bg, 1, T)[1]
+        mot = cv2.threshold(cv2.max(cv2.absdiff(ys, ys_p), cv2.absdiff(ys, ys_n)), p.t_motion, 1, T)[1]
+        orange = cv2.bitwise_and(cv2.threshold(v, 150, 1, T)[1], cv2.threshold(u, 117, 1, cv2.THRESH_BINARY_INV)[1])
+        if orange.any():
+            orange = cv2.bitwise_and(orange, cv2.threshold(cv2.absdiff(ys, bg), p.t_bg // 2, 1, T)[1])
+            m = cv2.bitwise_and(cv2.bitwise_or(bright, orange), mot)
+        else:
+            m = cv2.bitwise_and(bright, mot)
         if body is not None:
-            m[body > 0] = 0
+            m = cv2.subtract(m, body)
         comps, lab = _components(m, self.d0)
         if not comps:
             return np.zeros((0, 8), np.float32)
@@ -405,6 +411,8 @@ class Detector:
             fill = npx / max(1.0, (Wd * (Wd + L)))
             size_fit = np.exp(-0.5 * (np.log(max(Wd, 0.5) / dF) / 0.45) ** 2)
             score = min(contrast / 40.0, 1.5) * size_fit * min(1.0, fill * 1.3)
+            if score < 0.12:
+                continue
             out.append((Xa + cx, Ya + cy, score, L, Wd, ang, contrast, a))
         if not out:
             return np.zeros((0, 8), np.float32)
@@ -493,7 +501,8 @@ class Tracker:
         self.G = max(2, int(round(p.gap_s * fps)))
         s60 = 60.0 / fps                                  # per-frame quantities scale with 1/fps
         self.vmax = max(60.0, 0.9 * W * s60 * 0.35)       # px/frame
-        self.amax = max(6.0, 0.25 * d0) * (s60 ** 2) + 2.0
+        self.g_px = 9.81 * (d0 / BALL_M) / fps ** 2           # gravity in px/frame^2 at the player's depth
+        self.amax = 3.0 * self.g_px + 0.15 * d0 + 1.0
         self.used = [np.zeros(len(c), bool) for c in cands]
 
     def seeds(self):
@@ -553,7 +562,7 @@ class Tracker:
                     continue
                 d = np.linalg.norm(C[:, :2] - pr, axis=1)
                 d[self.used[tn]] = np.inf
-                tol = 0.7 * self.d0 + 4.0 + 0.22 * speed * g + self.amax * g * g
+                tol = 0.5 * self.d0 + 3.0 + 0.12 * speed * g + self.amax * g * g
                 j = int(np.argmin(d))
                 if d[j] < tol:
                     found = (tn, j)
@@ -688,7 +697,7 @@ def _track_ball(video_path, pose_track, fps, hand, p, max_frames, keep_candidate
         u, v, Yf = win[1][1], win[1][2], win[1][3]
         body = None
         if kp is not None and i_mid < len(kp):
-            body = body_mask(kp[i_mid], sc[i_mid], (det.h, det.w), 1.0 / det.k, hand, thick, p.body_score)
+            body = body_mask(kp[i_mid], sc[i_mid], (det.h, det.w), 1.0 / det.k, hand, thick, p.body_score, det.d0 * 0.9)
         cands.append(det.detect(ys_p, ys, ys_n, u, v, Yf, body))
 
     i = 0
@@ -748,11 +757,29 @@ def _assemble(cands, n, fps, d0, W, H, p: Params, kp, sc, hand):
         for (t, xy, spts, model, inl) in tr.split(pts):
             if len(t) < 4:
                 continue
-            if inl.sum() < max(4, 0.6 * len(t)):
+            if inl.sum() < max(p.min_det - 1, 0.6 * len(t)):
                 continue
+            if inl.sum() / (t[inl][-1] - t[inl][0] + 1) < 0.5:        # mostly gaps: chained noise
+                continue
+            sp = np.linalg.norm(np.diff(xy[inl], axis=0), axis=1) / np.diff(t[inl])
+            if np.median(sp) < 0.7 * (d0 / BALL_M) / fps:               # slower than 0.7 m/s: not in flight
+                continue
+            ax, ay = 2 * model[1][0], 2 * model[2][0]                  # image acceleration, px/frame^2
+            if abs(ax) > 4 * tr.g_px + 0.5 or ay > 5 * tr.g_px + 0.5 or ay < -2.5 * tr.g_px - 0.5:
+                continue                                              # not ballistic (hand, body, noise)
             segs.append((t, xy, spts, model, inl))
-    segs.sort(key=lambda s: s[0][0])
     hxy = _hand_xy(kp, sc, hand, n)
+    if hxy is not None:  # drop "segments" that ride along with the racket hand (hand, racket edge, sleeve)
+        keep = []
+        for sg in segs:
+            t, xy = sg[0].astype(int), sg[1]
+            dh = np.linalg.norm(xy - hxy[np.clip(t, 0, n - 1)], axis=1)
+            fin = np.isfinite(dh)
+            if fin.sum() >= 0.5 * len(t) and np.median(dh[fin]) < 4 * d0 and (dh[fin] < 5 * d0).mean() > 0.7:
+                continue
+            keep.append(sg)
+        segs = keep
+    segs.sort(key=lambda s: s[0][0])
     G = tr.G
 
     seg_out = []

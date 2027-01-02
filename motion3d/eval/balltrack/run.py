@@ -25,11 +25,12 @@ CLIPS = {
 }
 
 
-def run(name: str) -> dict:
+def run(name: str, max_frames: int | None = None) -> dict:
     jd = CLIPS[name]
     pose = PoseTrack.load(jd / "pose.npz")
+    hand = json.loads((jd / "result.json").read_text(encoding="utf-8"))["subject"]["handedness"]
     t = time.time()
-    res = track_ball(jd / "video.mp4", pose, fps=None, keep_candidates=True)
+    res = track_ball(jd / "video.mp4", pose, fps=None, hand=hand, keep_candidates=True, max_frames=max_frames)
     dt = time.time() - t
     OUT.mkdir(parents=True, exist_ok=True)
     with open(OUT / f"{name}_cands.pkl", "wb") as f:
@@ -49,5 +50,7 @@ def run(name: str) -> dict:
 
 
 if __name__ == "__main__":
+    import os
+    mf = int(os.environ["MAXF"]) if os.environ.get("MAXF") else None
     for nm in sys.argv[1:] or list(CLIPS):
-        run(nm)
+        run(nm, mf)
