@@ -51,3 +51,9 @@ the stated way; numbers go in the workstream's README and the final report, pass
 IMG_5886.MOV (10.5 min), IMG_5887.MOV (16.4 min), IMG_5888.MOV (11.9 min), rob.mp4 (11.9 min), game1.mp4 (7.5 min):
 league matches, 1280x720 at 29.97 fps, camera diagonally behind one end. my_tt.mp4: 48 s, 1080p30.
 At 30 fps ball speed/spin will be coarse; these are for rallies, shot lists, placement and reaction time (B).
+
+### Note on the E2 jitter baseline (checked 2027-01-02)
+The 16.9 / 17.5 mm figures came from the o30_c3 sweep run. Re-running the committed code of 4569191, f8f5b45 and HEAD
+on the same pose gives identical numbers to each other (demo 17.5, Fan 26.0 occluded-joint jitter), so nothing regressed
+since; the sweep run predates the hands/wrists 0.1x smoothing weight, which keeps peak hand speed honest (Fan 13.2 -> 13.5
+m/s) at the cost of more jitter on occluded hand points. E2 is judged against the reproducible baseline.
