@@ -289,6 +289,11 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
     lap("ball")
     for s in strokes:
         bi = (s.get("ball") or {})
+        bf = (bi.get("in") or {}).get("bounce_frame")
+        val = (bf - s["frames"]["backswing_end"]) / fps * 1000 if bf is not None else None
+        k = "ready_before_bounce"
+        s["metrics"][k] = {"label": ST.METRIC_INFO[k][0], "unit": ST.METRIC_INFO[k][1], "help": ST.METRIC_INFO[k][2],
+                           "value": round(val) if val is not None else None, "uncertainty": metric_uncertainty(k, val)}
         for k, d in (("ball_speed_in", bi.get("in")), ("ball_speed_out", bi.get("out"))):
             val = d["speed"] if d else None
             s["metrics"][k] = {"label": ST.METRIC_INFO[k][0], "unit": ST.METRIC_INFO[k][1], "help": ST.METRIC_INFO[k][2],

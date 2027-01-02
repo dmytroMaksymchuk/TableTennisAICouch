@@ -231,13 +231,20 @@ def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bou
         sd = float(np.sqrt(max(g @ cov @ g, 0.0)))
     except Exception:  # noqa: BLE001
         sd = float("inf")
+    bounce_before_s = None  # incoming ball: when (s before the first point) it bounced, following the fit back
+    if over_net == "before":
+        tb = np.linspace(0, 0.7, 71)
+        Q = _rk_positions(x[:3], x[3:6], w, -tb)
+        cz = np.nonzero(Q[:, 2] <= 0)[0]
+        if len(cz) and 0 <= Q[cz[0], 0] <= 1.5:
+            bounce_before_s = float(tb[cz[0]])
     z = down / sd if sd > 0 else 0.0
     cls = "topspin" if z > 2 else "backspin" if z < -2 else "unclear"
     return {
         "p0": x[:3].tolist(), "v0": x[3:6].tolist(), "spin_rps": w.tolist(),
         "speed_start": float(np.linalg.norm(x[3:6])), "speed_end": float(np.linalg.norm(v_end)),
         "magnus_down_ms2": float(down), "magnus_down_sd": sd, "spin_class": cls,
-        "rms_px": rms, "positions": P.tolist(), "direction": vm.tolist(),
+        "rms_px": rms, "positions": P.tolist(), "direction": vm.tolist(), "bounce_before_s": bounce_before_s,
     }
 
 
@@ -344,5 +351,18 @@ def analyse_flights(ball_res: dict, cal, racket_cam: np.ndarray, fps: float, str
             key = "in" if in_hit else "out"
             s.setdefault("ball", {})[key] = {"speed": item["speed_end"] if key == "in" else item["speed_start"],
                                              "spin": item["spin_class"], "anchors": item["anchors"]}
+            if key == "in":
+                bf = fr[0] - r["bounce_before_s"] * fps if r.get("bounce_before_s") is not None else \
+                    (fr[0] if b_s else None)
+                if bf is not None:
+                    s["ball"]["in"]["bounce_frame"] = round(float(bf), 2)
+    for key in ("in", "out"):  # one-off wrong depths: far off the clip's typical speed
+        sp = [s["ball"][key]["speed"] for s in strokes if (s.get("ball") or {}).get(key)]
+        if len(sp) >= 5:
+            med = float(np.median(sp))
+            for s in strokes:
+                b = (s.get("ball") or {}).get(key)
+                if b and not (med / 2.2 <= b["speed"] <= med * 2.2):
+                    del s["ball"][key]
     pts.sort(key=lambda d: d["t"])
     return {"flights": out_flights, "ball3d": pts, "landings": landings, "size_depth_k": k_size}

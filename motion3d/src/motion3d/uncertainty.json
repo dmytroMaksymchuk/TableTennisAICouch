@@ -231,5 +231,9 @@
  "ball_speed_out": {
   "rel": 0.3,
   "note": "guess until checked on video with known ball speed; synthetic fits 1-7%"
+ },
+ "ready_before_bounce": {
+  "abs": 60,
+  "note": "bounce time from the 3D fit, guess"
  }
 }

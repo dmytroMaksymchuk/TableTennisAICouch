@@ -21,3 +21,4 @@ eval/out/lifters/real/
 web/screenshots/
 eval/blade/out/*.pkl
 eval/blade/out/*.jpg
+.omc/

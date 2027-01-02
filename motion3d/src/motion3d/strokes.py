@@ -23,6 +23,7 @@ METRIC_INFO: dict[str, tuple[str, str, str]] = {
     "peak_racket_speed": ("Peak racket speed", "m/s", "Fastest speed of the racket head near contact, from tracking the blade in the video (experimental; shown only when the blade was seen in most frames before contact)."),
     "racket_detected_fraction": ("Racket seen before contact", "", "Share of the 6 frames up to contact where the blade was found in the video (1 = all)."),
     "racket_face_angle": ("Racket face angle at contact", "Â°", "Tilt of the hitting face at ball contact from the blade's outline in the video (experimental): below 0 closed (face turned down), above 0 open, within Â±15Â° about vertical. Shown only when the blade was seen sharply just before contact."),
+    "ready_before_bounce": ("Ready before the bounce", "ms", "How long before the incoming ball bounced on your side your backswing was complete (+ = early, - = late). Experimental: bounce from the 3D ball fit."),
     "ball_speed_in": ("Incoming ball speed", "m/s", "Speed of the ball just before your racket meets it (experimental: 3D fit of the tracked ball)."),
     "ball_speed_out": ("Outgoing ball speed", "m/s", "Speed of the ball just after it leaves your racket (experimental: 3D fit of the tracked ball)."),
     "distance_behind_table": ("Distance behind the table", "m", "How far behind the nearer end line your hips are at contact (table found in the video)."),
