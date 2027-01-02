@@ -5,9 +5,11 @@ import type { CoachItem, Comparison, Reference, Result, Stroke } from "../types"
 import { Clock, useClock } from "../util/clock";
 import type { RefMotion } from "../util/ghost";
 import { mainType, phaseFrames, strokeLoopWindow } from "../util/insights";
-import { frameToTime, timeToFrame } from "../util/logic";
+import { frameToTime, strokeAtFrame, timeToFrame } from "../util/logic";
+import { skipTarget } from "../util/rallies";
 import { jobHref } from "../util/router";
 import { phaseFor, shortTitle } from "../util/tips";
+import { RallyBar } from "./RallyBar";
 import { coachType, exampleStroke, MetricGauge, strokeState, useGhost } from "./common";
 import { Scene3D } from "./Scene3D";
 import type { ViewPreset } from "./stage3d";
@@ -42,6 +44,11 @@ export function Replay({ jobId, result, cmp, query, motion, ghostOptions, ghostI
   const [pip, setPip] = useState(true);
   const src = api.videoUrl(jobId);
 
+  // "whole" = playing through the clip instead of looping one stroke
+  const rallies = result.rallies ?? [];
+  const [whole, setWhole] = useState(false);
+  const [skip, setSkip] = useState(false);
+
   const goPhase = useCallback((s: Stroke, key: string) => {
     const p = phaseFrames(s, n_frames).find((x) => x.key === key)!;
     clock.pause();
@@ -50,16 +57,35 @@ export function Replay({ jobId, result, cmp, query, motion, ghostOptions, ghostI
 
   // loop the stroke, paused on the phase that shows the current tip
   useEffect(() => {
-    if (!stroke) return;
+    if (!stroke || whole) return;
     clock.setLoop(strokeLoopWindow(stroke, fps, times, duration));
     goPhase(stroke, phaseFor(area));
-  }, [clock, stroke?.id, area, fps, times, duration, goPhase]);
+  }, [clock, stroke?.id, area, whole, fps, times, duration, goPhase]);
+  useEffect(() => {
+    if (!whole) return;
+    clock.setLoop(null);
+    return clock.subscribe(() => {
+      if (!clock.playing) return;
+      const to = skip ? skipTarget(clock.time, result.rallies ?? []) : null;
+      if (to != null) { clock.seek(to); return; }
+      const s = strokeAtFrame(result.strokes, timeToFrame(clock.time, fps, n_frames, times));
+      if (s) setSelected(s.id);
+    });
+  }, [clock, whole, skip, result, fps, n_frames, times]);
+
+  const playClip = (t: number) => { setWhole(true); clock.setLoop(null); clock.setRate(1); clock.seek(t); clock.play(); };
+  const toggleSkip = () => {
+    if (skip) { setSkip(false); return; }
+    setSkip(true);
+    playClip(skipTarget(clock.time, rallies) ?? clock.time);
+  };
+  const pick = (id: number) => { setWhole(false); setSkip(false); clock.setRate(0.25); setSelected(id); };
   useEffect(() => { clock.setRate(0.25); }, [clock]);
 
   const step = useCallback((d: number) => {
     const i = result.strokes.findIndex((s) => s.id === stroke?.id);
     const n = result.strokes[Math.min(result.strokes.length - 1, Math.max(0, i + d))];
-    if (n) setSelected(n.id);
+    if (n) { setWhole(false); setSkip(false); setSelected(n.id); }
   }, [result, stroke?.id]);
 
   useEffect(() => {
@@ -124,18 +150,22 @@ export function Replay({ jobId, result, cmp, query, motion, ghostOptions, ghostI
         )}
       </aside>
 
-      <PhaseBar result={result} clock={clock} stroke={stroke} onPhase={(k) => goPhase(stroke, k)} />
+      <PhaseBar result={result} clock={clock} stroke={stroke} onPhase={(k) => { setWhole(false); setSkip(false); setSelected(stroke.id); goPhase(stroke, k); }} />
 
       <nav className="rail" aria-label="Strokes">
         <button className="btn-pill" onClick={() => step(-1)} aria-label="Previous stroke">‹</button>
         <div className="rail-dots">
           {result.strokes.map((s) => (
             <button key={s.id} className={`dot ${strokeState(item, s)}${s.id === stroke.id ? " on" : ""}${s.id === best ? " best" : ""}`}
-              onClick={() => setSelected(s.id)} title={`Stroke ${s.id}${s.id === best ? " · best" : ""}`} aria-label={`Stroke ${s.id}`} aria-current={s.id === stroke.id} />
+              onClick={() => pick(s.id)} title={`Stroke ${s.id}${s.id === best ? " · best" : ""}`} aria-label={`Stroke ${s.id}`} aria-current={s.id === stroke.id} />
           ))}
         </div>
         <button className="btn-pill" onClick={() => step(1)} aria-label="Next stroke">›</button>
       </nav>
+
+      {rallies.length > 0 && (
+        <RallyBar clock={clock} rallies={rallies} duration={duration} skip={skip} whole={whole} onSeek={playClip} onSkip={toggleSkip} />
+      )}
     </div>
   );
 }
@@ -157,11 +187,22 @@ function PhaseBar({ result, clock, stroke, onPhase }: { result: Result; clock: C
         {phases.map((p) => (
           <button key={p.key} className={`mark m-${p.key}`} style={{ left: `${pct(p.t)}%` }} onClick={() => onPhase(p.key)}>
             <span>{PHASE_SHORT[p.key]}</span>
+            {p.key === "contact" && stroke.contact_source === "sound" && <SoundMark confidence={stroke.contact_confidence} />}
           </button>
         ))}
         <span className="thumb" style={{ left: `${pct(clock.time)}%` }} />
       </div>
       <button className="btn-pill rate" onClick={() => clock.setRate(RATES[(RATES.indexOf(clock.rate) + 1) % RATES.length])} title="Playback speed">{clock.rate}×</button>
     </div>
+  );
+}
+
+/** The contact time came from the ball click; faint when the click was a weak one. */
+function SoundMark({ confidence = 1 }: { confidence?: number }) {
+  return (
+    <svg className="sound-mark" viewBox="0 0 14 10" role="img" aria-label="Contact timed from sound" style={{ opacity: confidence < 0.5 ? 0.45 : 1 }}>
+      <title>Contact timed from sound</title>
+      <path d="M1 4v2M4 2v6M7 0v10M10 2.5v5M13 4v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
   );
 }

@@ -56,7 +56,10 @@ export function Scene3D({ result, clock, stroke, view = "persp", area = null, gh
     const box0 = strokeBox(result, live.current.stroke);
     const cx = (box0.min[0] + box0.max[0]) / 2, cz = (box0.min[2] + box0.max[2]) / 2;
     if (table) {
-      stage.scene.add(makeTable(table));
+      const group = makeTable(table);
+      stage.scene.add(group);
+      const b = new THREE.Box3().setFromObject(group);
+      stage.tableBox = { min: b.min.toArray(), max: b.max.toArray() };
       stage.hasTable = true;
       // the player faces along the table towards its far half
       const c = tableCentre(table);

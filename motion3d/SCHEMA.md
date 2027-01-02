@@ -119,7 +119,7 @@ The web app draws each of these only when present.
 ```ts
 type ResultExtras = {
   scene?: { table?: {              // `scene` is {} when no table was found
-    origin: [number, number, number];  // near-left corner of the table top, world metres (floor y = 0, so y = 0.76)
+    origin: [number, number, number];  // a corner of the table top: x_axis and z_axis lead from it over the surface; y = 0.76
     x_axis: [number, number, number];  // unit vector along the long side
     z_axis: [number, number, number];  // unit vector across the table, away from the camera
     size: [number, number, number];    // [2.74, 1.525, 0.76] length, width, height
@@ -128,16 +128,32 @@ type ResultExtras = {
     method: string; camera_height_m: number; source?: string;
   } };
   ball3d?: { t: number; p: [number, number, number] }[];   // sorted by t (video seconds); gaps where unseen
-  racket?: { blade?: ({ center: [number, number, number]; normal: [number, number, number] } | null)[] };  // one per frame
+  racket?: {                       // present when the racket was tracked (plus tracked, head_offset_m)
+    blade?: ({ frame: number; center: [number, number, number]; normal: [number, number, number] } | null)[];
+      // one entry per video frame; null except sharp frames near strokes (experimental, eval/blade/README.md).
+      // center = blade centre, normal = unit normal of the hitting face, both world frame (y up)
+    hitting_face?: { [strokeType: string]: "red" | "black" };  // rubber that hits, majority per stroke type
+  };
 };
 ```
+
+Each stroke also gets the metric `racket_face_angle` (degrees, experimental; < 0 closed, > 0 open; null unless the blade
+was seen sharply just before contact) and the fields `face_class` ("closed" | "neutral" | "open" | null, ±15° bins) and
+`hitting_face` ("red" | "black" | null).
 
 With a table, each stroke also gets the metrics `distance_behind_table` (m, hips behind the nearer end line at
 contact, + = behind) and `position_across_table` (m, from the side nearest the camera).
 
+Audio (absent or empty without a soundtrack): `Result.rallies?: {start, end, n_hits, first_click, last_click}[]`
+(seconds, video clock); per stroke `contact_source?: "sound" | "arm"` and `contact_confidence?` (0..1, with
+"sound"). `ball_contact_frame` comes from the ball click where one was found. The web app shows rallies against
+dead time in Replay and marks sound-timed contacts.
+
 When no table is found: `GET /api/jobs/{id}/background.jpg` is a still frame with the player removed, in video
-pixel size, and `POST /api/jobs/{id}/table` with json `{corners: [[x, y] x 4]}` (video pixels; table-top corners
-in the order near-left, near-right, far-right, far-left) saves them and re-queues the job.
+pixel size, and `POST /api/jobs/{id}/table` with json `{corners: [[x, y] x 4]}` saves them and re-queues the job.
+Video pixels, going round the table top: the two corners at the player's end (the 1.525 m edge), then the far
+point on the side of the second, then on the side of the first (far corners, or where the side lines meet the net
+when the far half is hidden). The app opens this screen at `#/jobs/{id}/table`.
 
 ### Joints (J = 25)
 

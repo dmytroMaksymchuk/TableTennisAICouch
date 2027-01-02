@@ -212,17 +212,48 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
 
     def thumb_hook(t, img):
         TH.save_from_frame(job_dir, t, img, track.kp2d, track.score, track.valid, track.bbox)
+    blade_meas: dict = {}  # blade outline measurements, made while the racket stage has the frames decoded
+    blade_res = None
     if racket and strokes:
+        from . import blade as BL
+        uv_hand = BL._project(fitres.joints_cam, fitres.focal_px, track.width, track.height)[:, hidx]
+
+        def blade_hook(sid, res, ppm, fc):
+            blade_meas[sid] = BL.measure_window(res, ppm, fc, uv_hand,
+                                                fitres.joints_cam[:, S.IDX[("r" if hand == "right" else "l") + "_wrist"], 2])
         try:
             rk = RK.track_racket(vid, track.kp2d, track.score, fitres.joints_cam, fitres.R_world, fitres.origin_cam,
                                  fitres.focal_px, fps, track.width, track.height, strokes, hand,
                                  progress=lambda i, n: prog(f"Tracking the racket: swing {i}/{n}", 0.93 + 0.06 * i / n),
-                                 frame_hook=thumb_hook, hook_frames=thumb_frames)
+                                 frame_hook=thumb_hook, hook_frames=thumb_frames, window_hook=blade_hook)
             ser["racket_speed"] = rk.speed
             meta["racket_speed"] = {"label": "Racket head speed (experimental)", "unit": "m/s", "group": "speed"}
         except Exception as e:  # never fail the analysis because of the racket
             log.warning("racket tracking failed: %s", e)
     lap("racket")
+    if rk is not None and blade_meas and len(blade_meas) == len(strokes):
+        try:  # blade face angle (experimental); never fail the analysis because of it
+            from . import blade as BL
+            blade_res = BL.blade_orientation(vid, rk, fitres, strokes, fps, hand, pose=track, measurements=blade_meas)
+        except Exception as e:  # noqa: BLE001
+            log.warning("blade orientation failed: %s", e)
+    lap("blade")
+    blade_frames = [None] * len(valid)  # result.racket.blade: one entry per frame, good frames only
+    for s in strokes:
+        b = blade_res["per_stroke"].get(s["id"]) if blade_res else None
+        good_b = b is not None and b["quality"] == "good"
+        ang = b["face_angle_deg"] if good_b else None
+        s["metrics"]["racket_face_angle"] = {
+            "label": ST.METRIC_INFO["racket_face_angle"][0], "unit": ST.METRIC_INFO["racket_face_angle"][1],
+            "help": ST.METRIC_INFO["racket_face_angle"][2], "value": ang,
+            "uncertainty": (b["face_angle_unc_deg"] if good_b else None) if b else metric_uncertainty("racket_face_angle", ang)}
+        s["face_class"] = b["face_class"] if good_b else None
+        s["hitting_face"] = b["hitting_face"] if b else None
+        if b:
+            se = b["series"]
+            for t, g, c, n in zip(se["frames"], se["good"], se["center_world"], se["normal_world"]):
+                if g and c is not None and n is not None and n[0] is not None and 0 <= t < len(blade_frames):
+                    blade_frames[t] = {"frame": int(t), "center": c, "normal": n}
     for s in strokes:
         r = rk.per_stroke.get(s["id"]) if rk else None
         det = r["racket_detected_fraction"] if r else None
@@ -289,7 +320,8 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         "job_id": job_dir.name,
         "video": {"fps": fps, "width": track.width, "height": track.height, "n_frames": T, "duration_s": T / fps},
         "subject": {"height_m": height_m, "handedness": hand, "handedness_source": hand_src},
-        "racket": {"tracked": rk is not None, "head_offset_m": round(rk.L, 3) if rk else None},
+        "racket": {"tracked": rk is not None, "head_offset_m": round(rk.L, 3) if rk else None,
+                   **({"blade": blade_frames, "hitting_face": blade_res.get("hitting_face")} if blade_res else {})},
         "camera": {"focal_px": fitres.focal_px, "focal_source": "user" if focal_px else "default", "pitch_deg": round(fitres.pitch_deg, 1)},
         "scene": scene,
         "skeleton": {"joints": S.JOINTS, "bones": [list(b) for b in S.DRAW_BONES],

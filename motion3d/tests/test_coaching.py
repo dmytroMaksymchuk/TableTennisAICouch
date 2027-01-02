@@ -101,7 +101,8 @@ def test_new_metrics_on_synthetic_swing():
     fr = {"start": 60, "backswing_end": 80, "contact": 90, "end": 100}
     m = ST.stroke_metrics(P2, ser, fr, fps, "right", height_m=1.75)
     for k in ST.METRIC_INFO:
-        if k not in ("peak_racket_speed", "racket_detected_fraction", "distance_behind_table", "position_across_table"):
+        if k not in ("peak_racket_speed", "racket_detected_fraction", "distance_behind_table", "position_across_table",
+                     "racket_face_angle"):
             assert k in m, k
     assert 35 < m["swing_up_angle"] < 55
     assert abs(m["stance_width"] - 0.8) < 0.02

@@ -41,6 +41,10 @@ export type Stroke = {
   frames: { start: number; backswing_end: number; contact: number; end: number };
   /** fractional frame where the ball meets the racket (peak - 25 ms); optional for older results */
   ball_contact_frame?: number;
+  /** what timed the contact: the ball click in the soundtrack, or the arm's motion; absent without audio */
+  contact_source?: "sound" | "arm";
+  /** 0..1, for contact_source "sound" */
+  contact_confidence?: number;
   /** 0..1 how trustworthy this stroke's numbers are (tracking, racket seen, typical swing); optional for older results */
   quality?: number;
   quality_notes?: string[];
@@ -71,6 +75,7 @@ export type TableScene = {
   origin: number[]; x_axis: number[]; z_axis: number[];
   size?: number[]; net_height?: number; foot_offset_m?: number[]; method?: string; camera_height_m?: number; source?: string;
 };
+export type Rally = { start: number; end: number; n_hits: number; first_click?: number; last_click?: number };
 export type Blade = { center: number[]; normal: number[] };
 
 export type Result = {
@@ -96,6 +101,8 @@ export type Result = {
   pose2d: Pose[];
   series: Record<string, (number | null)[]>;
   series_meta: Record<string, { label: string; unit: string; group: SeriesGroup }>;
+  /** rallies found from the ball clicks, seconds on the video clock; empty or absent without audio */
+  rallies?: Rally[];
   strokes: Stroke[];
   summary: Summary;
   quality: Quality;

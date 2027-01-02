@@ -19,3 +19,5 @@ eval/table/out/*.png
 eval/table/out/*.jpg
 eval/out/lifters/real/
 web/screenshots/
+eval/blade/out/*.pkl
+eval/blade/out/*.jpg

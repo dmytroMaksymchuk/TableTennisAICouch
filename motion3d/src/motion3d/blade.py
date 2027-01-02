@@ -9,9 +9,10 @@ Per stroke window (same frames as racket.py: contact-25 .. contact+12), per fram
     the estimate less sensitive to motion blur, which stretches the blob along the motion (a grows, b much less).
  3. Two mirror solutions n = +-sin(theta) e_m - cos(theta) d (d = viewing ray, e_m = m made perpendicular to d), both
     facing the camera. The visible rubber colour says which rubber that normal belongs to (red -> n_red = n,
-    dark -> n_red = -n). The remaining 2-fold "tilt" ambiguity is resolved by a 2-state Viterbi over the window:
-    unary = the handle axis (wrist -> 3D racket head, else forearm) must lie in the blade plane (|n . h| small),
-    pairwise = the normal turns smoothly between frames.
+    dark -> n_red = -n). Image geometry cannot separate the two mirror solutions (they differ only in which end of
+    the minor axis is nearer the camera). A 2-state Viterbi over the window decides with: the rim cue (the blade
+    edge shows on the near end, rim_score), a weak forearm prior (the implied handle continues elbow -> hand) and
+    smooth turning of the normal between frames.
  4. World frame: n_world = R_world @ n_cam (world y = up). The hitting face is the rubber whose normal points along the
     hand velocity at contact. Face angle = elevation of the hitting-face normal: > 0 open (face turned up), < 0 closed
     (face turned down), |angle| < 15 deg neutral.
@@ -212,6 +213,33 @@ def scene_red_fraction(video_path, n: int = 7) -> float:
     return float(R2.red_map(med).mean())
 
 
+def measure_window(res: list[dict], ppm: float, fc, hand_ref: np.ndarray, wrist_z: np.ndarray) -> tuple[list, float]:
+    """Pass 1 for one stroke window: racket2d detections made with contours=True (frames still in fc) -> per-frame
+    rows {t, xy, kind, el (ellipse), rim, Z (wrist depth), v (image velocity)}. Called by blade_orientation, or by
+    racket.track_racket (window_hook) so the frames are decoded only once."""
+    xy, conf, kind = R2.track(res, ppm, hand_ref)
+    rows = []
+    for i, q in enumerate(res):
+        t = q["t"]
+        row = {"t": t, "xy": xy[i], "kind": kind[i], "el": None}
+        if np.isfinite(xy[i]).all() and conf[i] >= 0.1 and q["cands"]:
+            cand = min(q["cands"], key=lambda cc: np.linalg.norm(cc["xy"] - xy[i]))
+            el_m = fit_ellipse(cand.get("contour"))
+            el_c = fit_ellipse(cand.get("contour_color"))
+            # the colour-only blob is fuller when the blade moves slowly (motion mask eats it); prefer it if sane
+            el = el_c if (el_c is not None and el_m is not None and el_c["a"] <= 1.6 * el_m["a"]) else el_m
+            row["el"] = el
+            if el is not None:
+                img = fc.get(t)
+                row["rim"] = rim_score(img, el) if img is not None else (0.0, 0.0)
+                row["Z"] = float(wrist_z[t])
+        rows.append(row)
+    for i, row in enumerate(rows):  # image velocity of the blob (px / frame), central difference
+        a, b = rows[max(i - 1, 0)], rows[min(i + 1, len(rows) - 1)]
+        row["v"] = (b["xy"] - a["xy"]) / max(b["t"] - a["t"], 1)
+    return rows, ppm
+
+
 # ----------------------------------------------------------------------------------------------- main
 def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict], fps: float, hand: str = "right",
                       pose=None, fc: R2.FrameCache | None = None, n_mc: int = 200, keep_frames: bool = False,
@@ -264,29 +292,15 @@ def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict],
         c = s["frames"]["contact"]
         fr = list(range(max(c - PRE, 0), min(c + POST + 1, T)))
         res, ppm = R2.detect(str(video_path), kp2d, score, fr, hand, hand_ref=hand_ref, fc=fc, contours=True)
+        meas[s["id"]] = measure_window(res, ppm, fc, hand_ref, Pc[:, iw, 2])
         fc.cache = {k: v for k, v in fc.cache.items() if k >= fr[-1] - 20}
-        xy, conf, kind = R2.track(res, ppm, hand_ref)
-        rows = []
-        for i, q in enumerate(res):
-            t = q["t"]
-            row = {"t": t, "xy": xy[i], "kind": kind[i], "el": None}
-            if np.isfinite(xy[i]).all() and conf[i] >= 0.1:
-                cand = min(q["cands"], key=lambda cc: np.linalg.norm(cc["xy"] - xy[i]))
-                el_m = fit_ellipse(cand.get("contour"))
-                el_c = fit_ellipse(cand.get("contour_color"))
-                # the colour-only blob is fuller when the blade moves slowly (motion mask eats it); prefer it if sane
-                el = el_c if (el_c is not None and el_m is not None and el_c["a"] <= 1.6 * el_m["a"]) else el_m
-                row["el"] = el
-                row["rim"] = rim_score(fc.get(t), el) if el is not None else (0.0, 0.0)
-                if head_cam is not None and src[t] == 0 and np.isfinite(head_cam[t]).all():
+    # depth of the blade: the 3D racket head where it was detected, else the wrist (set by measure_window)
+    if head_cam is not None:
+        for rows, _ in meas.values():
+            for row in rows:
+                t = row["t"]
+                if row["el"] is not None and src[t] == 0 and np.isfinite(head_cam[t]).all():
                     row["Z"] = float(head_cam[t, 2])
-                else:
-                    row["Z"] = float(Pc[t, iw, 2])
-            rows.append(row)
-        for i, row in enumerate(rows):  # image velocity of the blob (px / frame), central difference
-            a, b = rows[max(i - 1, 0)], rows[min(i + 1, len(rows) - 1)]
-            row["v"] = (b["xy"] - a["xy"]) / max(b["t"] - a["t"], 1)
-        meas[s["id"]] = (rows, ppm)
 
     # ---- scale self-calibration: measured semi-major axis on slow, well-filled frames vs the nominal radius
     ratios = []
@@ -464,6 +478,11 @@ def blade_orientation(video_path, racket_track, fit_result, strokes: list[dict],
                 "face_angle_deg": np.round(ang, 1).tolist(),
                 "face_angle_unc_deg": np.round(unc, 1).tolist(),
                 "good": good.tolist(),
+                "center_world": [None if rows[i]["el"] is None or cands[i] is None else
+                                 np.round((np.array([(rows[i]["el"]["center"][0] - W / 2) * rows[i]["Z"] / f,
+                                                     (rows[i]["el"]["center"][1] - H / 2) * rows[i]["Z"] / f,
+                                                     rows[i]["Z"]]) - org) @ Rw.T, 4).tolist()
+                                 for i in range(N)],
                 "visible_face": [("red" if r["kind"] == "red" else "black") if cands[i] is not None else None
                                  for i, r in enumerate(rows)],
             },

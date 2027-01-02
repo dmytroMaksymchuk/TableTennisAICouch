@@ -27,6 +27,8 @@ export class Stage {
   forward = new THREE.Vector3(0, 0, 1);
   hasTable = false;
   handSign = 1; // 1 right-handed, -1 left-handed
+  /** the table's extent, included in the top view */
+  tableBox: Box | null = null;
   onFrame: (() => void) | null = null;
   private ro: ResizeObserver;
   private pending = false;
@@ -100,6 +102,7 @@ export class Stage {
   private place(v: ViewPreset, animate: boolean) {
     const min = v3(this.box.min), max = v3(this.box.max);
     min.y = Math.min(min.y, 0);
+    if (v === "top" && this.tableBox) { min.min(v3(this.tableBox.min)); max.max(v3(this.tableBox.max)); }
     const target = min.clone().add(max).multiplyScalar(0.5);
     const size = max.clone().sub(min);
     const vf = THREE.MathUtils.degToRad(this.camera.fov);
@@ -113,7 +116,9 @@ export class Stage {
     else if (v === "front") dir = f.clone().add(new THREE.Vector3(0, 0.08, 0));
     else if (v === "top") dir = new THREE.Vector3(-f.x * 0.01, 1, -f.z * 0.01);
     else dir = f.clone().multiplyScalar(this.hasTable ? -0.75 : 0.75).addScaledVector(side, 0.75).add(new THREE.Vector3(0, 0.38, 0));
-    const pos = target.clone().addScaledVector(dir.normalize(), dist);
+    // seen from above, height does not matter: fit the floor plan instead
+    const range = v === "top" ? (Math.hypot(size.x, size.z) / 2 / Math.tan(Math.min(vf, hf) / 2)) * 1.05 + max.y : dist;
+    const pos = target.clone().addScaledVector(dir.normalize(), range);
 
     this.light.position.set(target.x + 1.2, 4.2, target.z + 1.6);
     this.light.target.position.set(target.x, 0, target.z);

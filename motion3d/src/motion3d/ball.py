@@ -70,6 +70,7 @@ class Params:
     seg_tol_px: float = 3.0          # parabola residual (full-res px) beyond which a track is split ...
     seg_tol_rel: float = 0.18        # ... or this fraction of the expected ball diameter, whichever is larger
     pose_track: Any = None           # unused, for symmetry
+    tophat: bool = True              # require a compact bright blob (white top-hat)
     debug: bool = False
     extra: dict = field(default_factory=dict)
 
@@ -273,6 +274,10 @@ def body_mask(kp: np.ndarray, sc: np.ndarray, shape: tuple[int, int], scale: flo
         m[(disc > 0) & (torso == 0)] = 0
         # the hand itself (skin, fingers) moves with the racket: mask the hand keypoints tightly
         r_h = max(2, int(round(hand_r)))
+        rk_sh = R_SH if hand == "right" else L_SH
+        for a_, b_ in ((rk_sh, rk_el), (rk_el, rk_wr)):     # racket arm: a tight line (skin / sleeve moves fast)
+            if ok[a_] and ok[b_]:
+                cv2.line(m, (int(P[a_][0]), int(P[a_][1])), (int(P[b_][0]), int(P[b_][1])), 1, 2 * r_h)
         for q in list(hp) + ([P[rk_wr]] if ok[rk_wr] else []):
             cv2.circle(m, (int(q[0]), int(q[1])), r_h, 1, -1)
     return m
@@ -323,6 +328,8 @@ class Detector:
         self.d0_full = d0_full
         self.d0 = d0_full / self.k
         self.bg_every = max(1, int(round(p.bg_every_s * fps)))
+        kw = int(2 * np.ceil(1.1 * self.d0) + 1)
+        self.th_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (kw, kw))
         self.bg_ring: list[np.ndarray] = []
         self.bg: np.ndarray | None = None
         self.n_in = 0
@@ -372,6 +379,15 @@ class Detector:
             m = cv2.bitwise_and(bright, mot)
         if body is not None:
             m = cv2.subtract(m, body)
+        if p.tophat and m.any():
+            # compact bright blob: white top-hat with a square a bit wider than the ball removes large bright
+            # regions (shirts, walls, lamps) and edges; a ball or a streak no wider than the ball survives
+            ker = self.th_kernel
+            th = cv2.morphologyEx(ys, cv2.MORPH_TOPHAT, ker)
+            keep = cv2.threshold(th, int(p.t_bg * 0.7), 1, T)[1]
+            if orange.any():
+                keep = cv2.bitwise_or(keep, orange)
+            m = cv2.bitwise_and(m, keep)
         comps, lab = _components(m, self.d0)
         if not comps:
             return np.zeros((0, 8), np.float32)
@@ -777,6 +793,12 @@ def _assemble(cands, n, fps, d0, W, H, p: Params, kp, sc, hand):
             fin = np.isfinite(dh)
             if fin.sum() >= 0.5 * len(t) and np.median(dh[fin]) < 4 * d0 and (dh[fin] < 5 * d0).mean() > 0.7:
                 continue
+            if fin.sum() >= 0.6 * len(t) and np.median(dh[fin]) < 9 * d0:
+                rel = (xy - hxy[np.clip(t, 0, n - 1)])[fin]
+                rng_rel = np.linalg.norm(rel.max(0) - rel.min(0))
+                rng_abs = np.linalg.norm(xy[fin].max(0) - xy[fin].min(0))
+                if rng_rel < 0.5 * rng_abs:     # keeps its place relative to the hand: a spot on the racket
+                    continue
             keep.append(sg)
         segs = keep
     segs.sort(key=lambda s: s[0][0])

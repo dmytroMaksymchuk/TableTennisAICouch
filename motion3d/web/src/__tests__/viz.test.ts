@@ -4,6 +4,7 @@ import { alignGhost } from "../util/ghost";
 import { parseHash } from "../util/router";
 import { partsFor, phaseFor, shortTitle } from "../util/tips";
 import { toVideoPx } from "../components/TableTap";
+import { skipTarget } from "../util/rallies";
 
 describe("gaugeState", () => {
   it("is good inside and fix outside, with one-sided ranges", () => {
@@ -60,5 +61,16 @@ describe("table corner taps", () => {
   it("maps a tap on the shown image to video pixels, clamped", () => {
     expect(toVideoPx(100, 50, 400, 200, 1920, 1080)).toEqual([480, 270]);
     expect(toVideoPx(-5, 500, 400, 200, 1920, 1080)).toEqual([0, 1080]);
+  });
+});
+
+describe("skipTarget", () => {
+  const rallies = [{ start: 7, end: 12, n_hits: 6 }, { start: 14, end: 38, n_hits: 27 }];
+  it("stays inside a rally and jumps over dead time", () => {
+    expect(skipTarget(8, rallies)).toBeNull();
+    expect(skipTarget(2, rallies)).toBe(7);
+    expect(skipTarget(12.5, rallies)).toBe(14);
+    expect(skipTarget(40, rallies)).toBe(7);
+    expect(skipTarget(3, [])).toBeNull();
   });
 });

@@ -1,8 +1,14 @@
-// When the pipeline could not find the table: tap its 4 top corners on a still frame.
+// Mark the table by hand: the two corners at the player's end, then the two far points on the same sides.
 import { useState } from "react";
 import { api } from "../api";
 
-export const CORNERS = ["near left", "near right", "far right", "far left"];
+/** What to tap next; the points go round the table (the order the server expects). */
+export const STEPS = [
+  "a corner at your end",
+  "the other corner at your end",
+  "far end, on the side of 2 (corner or net)",
+  "far end, on the side of 1 (corner or net)",
+];
 
 /** Click position inside the shown image -> video pixels, clamped to the frame. */
 export function toVideoPx(x: number, y: number, shownW: number, shownH: number, width: number, height: number): [number, number] {
@@ -10,11 +16,28 @@ export function toVideoPx(x: number, y: number, shownW: number, shownH: number, 
   return [c((x / (shownW || 1)) * width, width), c((y / (shownH || 1)) * height, height)];
 }
 
+const GUIDE: [number, number][] = [[14, 56], [106, 56], [84, 12], [36, 12]];
+
+/** Small drawing of the order, player's end at the bottom; the next point is filled. */
+function Guide({ next }: { next: number }) {
+  return (
+    <svg className="tap-guide" viewBox="0 0 120 68" aria-hidden>
+      <polygon points={GUIDE.join(" ")} fill="#1d5c8f" stroke="#eef3f8" strokeWidth="1.5" />
+      {GUIDE.map(([x, y], i) => (
+        <g key={i}>
+          <circle cx={x} cy={y} r="9" fill={i === next ? "#ffb020" : i < next ? "#2dd4bf" : "#171c23"} stroke="#eef3f8" />
+          <text x={x} y={y + 4} textAnchor="middle" fontSize="12" fontWeight="700" fill={i <= next ? "#111" : "#eef3f8"}>{i + 1}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export function TableTap({ jobId, src, width, height, onDone }: { jobId: string; src: string; width: number; height: number; onDone: () => void }) {
   const [pts, setPts] = useState<[number, number][]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const r = width / 90;
+  const r = width / 130;
   const confirm = async () => {
     setBusy(true);
     setErr(null);
@@ -28,7 +51,10 @@ export function TableTap({ jobId, src, width, height, onDone }: { jobId: string;
   };
   return (
     <section className="tabletap panel">
-      <h2>{pts.length < 4 ? `Tap the table corner: ${CORNERS[pts.length]}` : "Looks right?"}</h2>
+      <div className="tap-head">
+        <Guide next={pts.length} />
+        <h2>{pts.length < 4 ? `Tap ${pts.length + 1}: ${STEPS[pts.length]}` : "Looks right?"}</h2>
+      </div>
       <div className="tap-img" onClick={(e) => {
         if (pts.length >= 4) return;
         const b = e.currentTarget.getBoundingClientRect();
@@ -40,7 +66,7 @@ export function TableTap({ jobId, src, width, height, onDone }: { jobId: string;
           {pts.map(([x, y], i) => (
             <g key={i}>
               <circle cx={x} cy={y} r={r} fill="none" stroke="#ffb020" strokeWidth={r / 3} />
-              <text x={x} y={y - r * 1.5} textAnchor="middle" fill="#fff" stroke="#000" strokeWidth={r / 5} paintOrder="stroke" fontSize={r * 2.4}>{i + 1}</text>
+              <text x={x} y={y - r * 1.6} textAnchor="middle" fill="#fff" stroke="#000" strokeWidth={r / 3} paintOrder="stroke" fontSize={r * 2.4}>{i + 1}</text>
             </g>
           ))}
         </svg>

@@ -91,7 +91,7 @@ button.chip-card:hover { border-color: #4a576a; }
 .scene3d-lost { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); padding: 3px 10px; border-radius: 99px; background: rgba(255,176,32,0.16); color: var(--fix); font-size: 12px; white-space: nowrap; }
 
 /* replay */
-.replay { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: "stage side" "phase phase" "rail rail"; gap: 12px; }
+.replay { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: "stage side" "phase phase" "rail rail" "rally rally"; gap: 12px; }
 .stage { grid-area: stage; position: relative; height: max(420px, calc(100vh - 230px)); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
 .stage-top, .stage-bottom { position: absolute; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
 .stage-top { top: 12px; }
@@ -131,8 +131,19 @@ button.chip-card:hover { border-color: #4a576a; }
 .dot.on { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
 .dot.best { outline: 2px dashed var(--good); outline-offset: 4px; }
 
+/* rallies */
+.rallybar { grid-area: rally; display: flex; align-items: center; gap: 12px; }
+.rally-track { position: relative; flex: 1; height: 22px; border-radius: 6px; background: repeating-linear-gradient(135deg, #1a2029 0 5px, #141920 5px 10px); cursor: pointer; }
+.rally { position: absolute; top: 0; bottom: 0; min-width: 6px; padding: 0; border: 0; border-radius: 5px; background: #465365; color: var(--text); font: 700 12px/1 var(--font); cursor: pointer; overflow: hidden; }
+.rally:hover { background: #5a6a80; }
+.rally-head { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--muted); pointer-events: none; }
+.rally-head.live { background: var(--text); }
+.sound-mark { display: block; width: 14px; height: 10px; margin: 3px auto 0; }
+
 /* mark the table */
 .tabletap { display: grid; gap: 12px; justify-items: center; }
+.tap-head { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.tap-guide { width: 96px; flex: none; }
 .tabletap h2 { font: 700 28px/1.1 var(--display); margin: 0; text-align: center; }
 .tap-img { position: relative; max-width: 100%; cursor: crosshair; touch-action: manipulation; border-radius: 14px; overflow: hidden; line-height: 0; }
 .tap-img img { display: block; max-width: 100%; max-height: 68vh; }
@@ -164,15 +175,17 @@ button.chip-card:hover { border-color: #4a576a; }
   .focus, .clip { grid-column: 1 / -1; }
   .focus { gap: 14px; }
   .clip { height: 52vh; min-height: 320px; }
-  .replay { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "phase" "rail" "side"; }
+  .replay { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pip" "stage" "phase" "rail" "rally" "gauges"; }
+  .side { display: contents; }
+  .pip { grid-area: pip; justify-self: center; width: min(100%, 44vh); }
+  .pip .videobox { max-height: 22vh; }
   .stage { height: auto; display: flex; flex-direction: column; }
-  .stage .scene3d { position: relative; height: 56vh; min-height: 360px; }
+  .stage .scene3d { position: relative; height: 50vh; min-height: 320px; }
   .stage-bottom { position: static; padding: 10px; justify-content: center; border-top: 1px solid var(--line); }
   .rhead { gap: 8px; }
   .q { font-size: 0; }
-  .pip { position: fixed; right: 10px; top: 62px; width: 42vw; z-index: 5; }
-  .pip .videobox { max-height: 26vh; }
-  .stage-top { right: calc(42vw + 10px); }
+  .gauges { grid-area: gauges; }
+  .rallybar { gap: 8px; }
   .gauges { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .phasebar { gap: 8px; }
   .scrubber { margin: 0 18px; }

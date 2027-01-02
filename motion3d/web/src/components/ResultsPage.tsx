@@ -66,8 +66,8 @@ function useImageLoads(src: string | null): boolean {
 const Q_WORD = { good: "Good", mid: "Fair", bad: "Poor" } as const;
 
 function Results({ job, result, screen, tab, query, onRequeued }: { job: Job; result: Result; screen: Screen; tab?: string; query?: Record<string, string>; onRequeued: () => void }) {
-  // offered only when no table was found and the server can provide the still frame
-  const background = result.scene?.table ? null : api.backgroundUrl(job.id);
+  // tapping the corners needs the server's still frame; the button shows only when no table was found
+  const background = !result.scene?.table || screen === "table" ? api.backgroundUrl(job.id) : null;
   const canMark = useImageLoads(background);
   const [refsVersion, setRefsVersion] = useState(0);
   const refs = useRefs(refsVersion);
@@ -95,7 +95,7 @@ function Results({ job, result, screen, tab, query, onRequeued }: { job: Job; re
         <a href={screen === "replay" ? jobHref(job.id) : "#/"} className="btn-pill" aria-label={screen === "replay" ? "Back to report" : "Back to your videos"}>‹</a>
         <span className="rtitle" title={job.label}>{title}</span>
         <a className={`q q-${q}`} href={jobHref(job.id, "data")} title={`Measurement quality: ${qTitle}`}><i />{Q_WORD[q]}</a>
-        {canMark && <a className="btn-pill" href={jobHref(job.id, "table")} title="No table found: mark it by hand">+ Table</a>}
+        {canMark && !result.scene?.table && <a className="btn-pill" href={jobHref(job.id, "table")} title="No table found: mark it by hand">+ Table</a>}
         <a className="btn-pill" href={jobHref(job.id, "data")}>Data</a>
       </header>
 

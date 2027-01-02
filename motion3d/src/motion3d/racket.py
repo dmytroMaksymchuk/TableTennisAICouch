@@ -106,9 +106,12 @@ class RacketResult:
 def track_racket(video, kp2d, score,  # kp2d, score: whole-body (133) keypoints from PoseTrack
                  joints_cam, R_world, origin_cam, focal, fps, width, height,
                  strokes: list[dict], hand: str = "right", progress=None, frame_hook=None,
-                 hook_frames=()) -> RacketResult:
+                 hook_frames=(), window_hook=None) -> RacketResult:
     """frame_hook(t, img) is called once for every frame in hook_frames, decoded in the same pass as the
-    stroke windows (the pipeline makes the stroke thumbnails from them)."""
+    stroke windows (the pipeline makes the stroke thumbnails from them).
+    window_hook(stroke_id, res, ppm, fc), if given, is called for each stroke window right after detection, with
+    the racket2d results made with contours=True and the frames still cached in fc (blade.measure_window uses it,
+    so the blade orientation needs no second decode). Exceptions in it are logged, not raised."""
     Pc, Rw, org, f = joints_cam, R_world, origin_cam, float(focal)
     h = "r" if hand == "right" else "l"
     iw, ie, ih = S.IDX[f"{h}_wrist"], S.IDX[f"{h}_elbow"], S.IDX[f"{h}_hand_mid"]
@@ -131,7 +134,13 @@ def track_racket(video, kp2d, score,  # kp2d, score: whole-body (133) keypoints 
     for n, s in enumerate(strokes):
         c = s["frames"]["contact"]
         fr = list(range(max(c - PRE, 0), min(c + POST + 1, T)))
-        allres[s["id"]] = R2.detect(str(video), kp2d, score, fr, hand, hand_ref=hand_ref, fc=fc)
+        allres[s["id"]] = R2.detect(str(video), kp2d, score, fr, hand, hand_ref=hand_ref, fc=fc,
+                                    contours=window_hook is not None)
+        if window_hook is not None:
+            try:
+                window_hook(s["id"], *allres[s["id"]], fc)
+            except Exception as e:  # noqa: BLE001 - never fail the racket stage for the blade
+                log.warning("window hook failed for stroke %s: %s", s["id"], e)
         fc.cache = {k: v for k, v in fc.cache.items() if k >= fr[-1] - 20}  # keep memory bounded
         if progress:
             progress(n + 1, len(strokes))
