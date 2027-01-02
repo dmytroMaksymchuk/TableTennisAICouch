@@ -66,11 +66,12 @@ class Params:
     max_cands: int = 12              # per frame, best by score
     body_score: float = 0.3          # keypoint confidence to draw it into the body mask
     gap_s: float = 0.1               # bridge missing detections up to this long
-    min_det: int = 6                 # detections per accepted track
-    seg_tol_px: float = 3.0          # parabola residual (full-res px) beyond which a track is split ...
+    min_det: int = 5                 # detections per accepted track
+    seg_tol_px: float = 3.5          # parabola residual (full-res px) beyond which a track is split ...
     seg_tol_rel: float = 0.18        # ... or this fraction of the expected ball diameter, whichever is larger
     pose_track: Any = None           # unused, for symmetry
     workers: int = 3                 # detection threads (OpenCV releases the GIL)
+    chroma_gate: bool = True         # reject blobs more colourful than the background (clothes, skin)
     tophat: bool = True              # require a compact bright blob (white top-hat)
     debug: bool = False
     extra: dict = field(default_factory=dict)
@@ -279,7 +280,7 @@ def body_mask(kp: np.ndarray, sc: np.ndarray, shape: tuple[int, int], scale: flo
     r_h = max(2, int(round(hand_r)))
     for a_, b_ in ((rk_sh, rk_el), (rk_el, rk_wr)):     # racket arm: a tight line (skin / sleeve moves fast)
         if ok[a_] and ok[b_]:
-            cv2.line(m, pt(a_), pt(b_), 1, int(3.3 * r_h))
+            cv2.line(m, pt(a_), pt(b_), 1, int(2.5 * r_h))
     hp = P[rk_hand][ok[rk_hand]]
     for q in list(hp) + ([P[rk_wr]] if ok[rk_wr] else []):  # the hand itself moves with the racket
         cv2.circle(m, (int(q[0]), int(q[1])), r_h, 1, -1)
@@ -319,6 +320,16 @@ def _moments(wt: np.ndarray):
     return cx, cy, l1, l2, ang, s
 
 
+_C128_CACHE: dict = {}
+
+
+def _C128(a: np.ndarray) -> np.ndarray:
+    k = a.shape
+    if k not in _C128_CACHE:
+        _C128_CACHE[k] = np.full(k, 128, np.uint8)
+    return _C128_CACHE[k]
+
+
 def _med3(a, b, c):
     return cv2.max(cv2.min(a, b), cv2.min(cv2.max(a, b), c))
 
@@ -334,6 +345,8 @@ class Detector:
         kw = int(2 * np.ceil(1.1 * self.d0) + 1)
         self.th_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (kw, kw))
         self.bg_ring: list[np.ndarray] = []
+        self.cbg_ring: list[np.ndarray] = []
+        self.cbg: np.ndarray | None = None
         self.bg: np.ndarray | None = None
         self.n_in = 0
 
@@ -348,25 +361,29 @@ class Detector:
             return U
         return cv2.resize(U, (self.w, self.h), interpolation=cv2.INTER_AREA)
 
-    def push_bg(self, ys: np.ndarray) -> None:
+    def push_bg(self, ys: np.ndarray, cimg: np.ndarray | None = None) -> None:
         """Background = median of 9 frames sampled every bg_every frames, approximated by the median of three
-        medians of three (cv2 min/max, ~1 ms at 540p instead of ~90 ms for np.median)."""
+        medians of three (cv2 min/max, ~1 ms at 540p instead of ~90 ms for np.median). Same for the chroma
+        magnitude image (used to reject blobs more colourful than the background)."""
         i = self.n_in
         self.n_in += 1
         if i % self.bg_every:
             return
-        self.bg_ring.append(ys.copy())
-        if len(self.bg_ring) > 9:
-            self.bg_ring.pop(0)
-        r = self.bg_ring
-        if len(r) < 3:
-            self.bg = r[-1].copy()
-            return
-        m = len(r) // 3 * 3
-        meds = [_med3(r[j], r[j + 1], r[j + 2]) for j in range(len(r) - m, len(r), 3)]
-        self.bg = meds[0] if len(meds) == 1 else (_med3(*meds) if len(meds) == 3 else cv2.min(meds[0], meds[1]))
+        for ring, img, attr in ((self.bg_ring, ys, "bg"), (self.cbg_ring, cimg, "cbg")):
+            if img is None:
+                continue
+            ring.append(img.copy())
+            if len(ring) > 9:
+                ring.pop(0)
+            if len(ring) < 3:
+                setattr(self, attr, ring[-1].copy())
+                continue
+            m = len(ring) // 3 * 3
+            meds = [_med3(ring[j], ring[j + 1], ring[j + 2]) for j in range(len(ring) - m, len(ring), 3)]
+            setattr(self, attr, meds[0] if len(meds) == 1 else (_med3(*meds) if len(meds) == 3 else cv2.min(meds[0], meds[1])))
 
-    def detect(self, ys_p, ys, ys_n, u, v, Yfull, body: np.ndarray | None, bg: np.ndarray | None = None):
+    def detect(self, ys_p, ys, ys_n, u, v, Yfull, body: np.ndarray | None, bg: np.ndarray | None = None,
+               cimg: np.ndarray | None = None, cbg: np.ndarray | None = None):
         """Candidates in one frame: array [m, 8] = x, y (full-res px), score, streak length L, width Wd,
         angle (rad), contrast, area (low-res px)."""
         p = self.p
@@ -406,6 +423,12 @@ class Detector:
             crop = Yfull[Ya:Yb, Xa:Xb].astype(np.float32)
             bgc = bgf[ya:yb, xa:xb].astype(np.float32)
             comp = (lab[ya:yb, xa:xb] == i).astype(np.uint8)
+            if cimg is not None and cbg is not None and p.chroma_gate:
+                # a white ball makes the image less colourful than the background, never more (orange excepted)
+                sel = comp > 0
+                c_cur, c_bg = float(cimg[ya:yb, xa:xb][sel].mean()), float(cbg[ya:yb, xa:xb][sel].mean())
+                if c_cur > c_bg + 10 and c_cur > 28 and not orange[ya:yb, xa:xb][sel].any():
+                    continue
             if k > 1:
                 bgc = cv2.resize(bgc, (crop.shape[1], crop.shape[0]), interpolation=cv2.INTER_LINEAR)
                 comp = cv2.resize(comp, (crop.shape[1], crop.shape[0]), interpolation=cv2.INTER_NEAREST)
@@ -521,7 +544,9 @@ class Tracker:
         s60 = 60.0 / fps                                  # per-frame quantities scale with 1/fps
         self.vmax = max(60.0, 0.9 * W * s60 * 0.35)       # px/frame
         self.g_px = 9.81 * (d0 / BALL_M) / fps ** 2           # gravity in px/frame^2 at the player's depth
-        self.amax = 3.0 * self.g_px + 0.15 * d0 + 1.0
+        self.acc = 3.0 * self.g_px                      # gravity + spin, px/frame^2
+        self.noise = 0.35 * d0 + 1.0                    # centroid noise of blurred blobs, px
+        self.amax = self.acc + self.noise
         self.used = [np.zeros(len(c), bool) for c in cands]
 
     def seeds(self):
@@ -549,7 +574,7 @@ class Tracker:
                     v = dAB[ia, ib] / g1
                     pred = B[ib, :2] + v * g2
                     d = np.linalg.norm(C[None, :, :2] - pred[:, None], axis=2)
-                    tol = self.amax * (g1 + g2) ** 2 / 2 + 0.25 * np.linalg.norm(v, axis=1)[:, None] * (g1 + g2 > 2)
+                    tol = self.noise + self.acc * (g1 + g2) ** 2 / 2 + 0.25 * np.linalg.norm(v, axis=1)[:, None] * (g1 + g2 > 2)
                     ok = d < tol
                     for q, r in zip(*np.nonzero(ok)):
                         sc = A[ia[q], 2] + B[ib[q], 2] + C[r, 2] - 0.02 * d[q, r]
@@ -581,7 +606,7 @@ class Tracker:
                     continue
                 d = np.linalg.norm(C[:, :2] - pr, axis=1)
                 d[self.used[tn]] = np.inf
-                tol = 0.5 * self.d0 + 3.0 + 0.12 * speed * g + self.amax * g * g
+                tol = 0.5 * self.d0 + 3.0 + 0.12 * speed * g + self.acc * g * g
                 j = int(np.argmin(d))
                 if d[j] < tol:
                     found = (tn, j)
@@ -640,6 +665,52 @@ class Tracker:
             return [(t, xy, pts, model, inl)]
         return (self._split(t[:bk], xy[:bk], pts[:bk], tol, depth + 1)
                 + self._split(t[bk:], xy[bk:], pts[bk:], tol, depth + 1))
+
+
+def _extend_segments(segs, cands, tr: "Tracker", d0: float, p: Params):
+    """Grow each accepted segment along its own parabola over candidates no other segment owns (weak blobs
+    next to a bounce, points lost in a split), then refit. Returns the segments in the same tuple layout."""
+    n = len(cands)
+    owner: dict[tuple[int, int], int] = {}
+    for k, (t, xy, spts, model, inl) in enumerate(segs):
+        for q, ok in zip(spts, inl):
+            if ok:
+                owner[(int(q[0]), int(q[1]))] = k
+    tol_fit = max(p.seg_tol_px, p.seg_tol_rel * d0) * 1.5
+    out = []
+    for k, (t, xy, spts, model, inl) in enumerate(segs):
+        pts = [q for q, ok in zip(spts, inl) if ok]
+        for direction in (1, -1):
+            misses = 0
+            while misses <= tr.G:
+                tt = np.array([q[0] for q in pts], float)
+                xx = np.array([cands[q[0]][q[1], :2] for q in pts])
+                m = _fit_quad(tt, xx) if len(pts) >= 4 else model
+                f0 = int(tt.max() if direction > 0 else tt.min())
+                f = f0 + direction * (misses + 1)
+                if f < 0 or f >= n:
+                    break
+                C = cands[f]
+                if len(C):
+                    pr = _eval(m, np.array([float(f)]))[0]
+                    sp = float(np.linalg.norm(_deriv(m, f0)))
+                    d = np.linalg.norm(C[:, :2] - pr, axis=1)
+                    for j in range(len(C)):
+                        if owner.get((f, j), k) != k:
+                            d[j] = np.inf
+                    j = int(np.argmin(d))
+                    if d[j] < 0.4 * d0 + 2.0 + 0.04 * sp * (misses + 1):
+                        pts.append((f, j))
+                        owner[(f, j)] = k
+                        misses = 0
+                        continue
+                misses += 1
+        pts.sort()
+        t2 = np.array([q[0] for q in pts], float)
+        xy2 = np.array([cands[q[0]][q[1], :2] for q in pts])
+        m2, inl2 = _robust_parabola(t2, xy2, tol_fit)
+        out.append((t2, xy2, pts, m2, inl2))
+    return out
 
 
 def _run(mask: np.ndarray, k: int) -> bool:
@@ -706,6 +777,20 @@ def _track_ball(video_path, pose_track, fps, hand, p, max_frames, keep_candidate
     d0 = max(4.0, hpx * BALL_M / PERSON_M)   # expected ball diameter, full-res px
     det = Detector(W, H, fps, d0, p)
     thick = 0.075 * hpx / det.k
+    bbox = None
+    if pose_track is not None and getattr(pose_track, "bbox", None) is not None:
+        bb = np.asarray(pose_track.bbox, np.float32)
+        bbox = bb * np.array([W / pw, H / ph, W / pw, H / ph], np.float32)
+    # per-frame scale of the player (someone walking up to the camera is much bigger than while playing)
+    fscale = np.ones(n_alloc)
+    if kp is not None:
+        body_ok = sc[:, BODY17] > p.body_score
+        ys_ = np.where(body_ok, kp[:, BODY17, 1], np.nan)
+        with np.errstate(all="ignore"):
+            span = np.nanmax(ys_, axis=1) - np.nanmin(ys_, axis=1)
+        med = np.nanmedian(span) if np.isfinite(span).any() else np.nan
+        if np.isfinite(med) and med > 0:
+            fscale = np.clip(np.nan_to_num(span / med, nan=1.0), 0.6, 4.0)
 
     from concurrent.futures import ThreadPoolExecutor
     win: list[tuple] = []  # sliding window of (ys, u, v, Yfull)
@@ -714,14 +799,22 @@ def _track_ball(video_path, pose_track, fps, hand, p, max_frames, keep_candidate
     done: dict[int, np.ndarray] = {}
     pool = ThreadPoolExecutor(max_workers=max(1, p.workers))
 
-    def work(i_mid, ys_p, ys, ys_n, u, v, Yf, bg):
+    def work(i_mid, ys_p, ys, ys_n, u, v, Yf, bg, cimg, cbg):
         body = None
         if kp is not None and i_mid < len(kp):
-            body = body_mask(kp[i_mid], sc[i_mid], (det.h, det.w), 1.0 / det.k, hand, thick, p.body_score, det.d0 * 0.9)
-        return det.detect(ys_p, ys, ys_n, u, v, Yf, body, bg)
+            fs = float(fscale[i_mid])
+            body = body_mask(kp[i_mid], sc[i_mid], (det.h, det.w), 1.0 / det.k, hand, thick * fs, p.body_score,
+                             det.d0 * 0.9 * fs)
+            if bbox is not None and i_mid < len(bbox) and bbox[i_mid, 3] - bbox[i_mid, 1] > 0.92 * H:
+                # a person filling the frame height is walking past the camera, not playing: mask the box
+                x0, y0, x1, y1 = bbox[i_mid] / det.k
+                mw = 0.15 * (x1 - x0)
+                body[:, max(0, int(x0 - mw)):max(0, int(x1 + mw))] = 1
+        return det.detect(ys_p, ys, ys_n, u, v, Yf, body, bg, cimg, cbg)
 
     def process(i_mid):
-        futs[i_mid] = pool.submit(work, i_mid, win[0][0], win[1][0], win[2][0], win[1][1], win[1][2], win[1][3], det.bg)
+        futs[i_mid] = pool.submit(work, i_mid, win[0][0], win[1][0], win[2][0], win[1][1], win[1][2], win[1][3], det.bg,
+                                  win[1][4], det.cbg)
         if len(futs) > 3 * p.workers:            # bound the frames in flight
             j = min(futs)
             done[j] = futs.pop(j).result()
@@ -733,9 +826,10 @@ def _track_ball(video_path, pose_track, fps, hand, p, max_frames, keep_candidate
             ys = det.small(Y)
             if ys is Y:
                 ys = Y.copy()
-            det.push_bg(ys)
             u, v = det.chroma(U), det.chroma(V)
-            win.append((ys, u.copy() if u is U else u, v.copy() if v is V else v, Y.copy()))
+            cimg = cv2.add(cv2.absdiff(u, _C128(u)), cv2.absdiff(v, _C128(v)))
+            det.push_bg(ys, cimg)
+            win.append((ys, u.copy() if u is U else u, v.copy() if v is V else v, Y.copy(), cimg))
             if len(win) == 2 and i == 1:   # first frame: use the next frame as both neighbours
                 win.insert(0, win[1])
                 process(0)
@@ -861,6 +955,7 @@ def _assemble(cands, n, fps, d0, W, H, p: Params, kp, sc, hand):
                 continue                        # stays on the player (hair, face, shirt)
             keep.append(sg)
         segs = keep
+    segs = _extend_segments(segs, cands, tr, d0, p)
     segs.sort(key=lambda s: s[0][0])
     G = tr.G
 

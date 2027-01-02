@@ -42,29 +42,43 @@ def simulate(p0: np.ndarray, v0: np.ndarray, spin_rps: np.ndarray, t: np.ndarray
     return sol.y[:3].T
 
 
-def _rk_positions(p0, v0, w, t):
-    """Fast fixed-step RK4 (dt ~ 2 ms) for the optimiser."""
+def _rk_positions(p0, v0, w, t, max_h: float = 0.004):
+    """Fixed-step RK4 in plain floats (fast for the optimiser: ~0.5 ms per 0.3 s flight)."""
+    import math
     t = np.asarray(t, float)
     out = np.empty((len(t), 3))
-    y = np.r_[p0, v0].astype(float)
-    tc = t[0]
-    out[0] = y[:3]
+    px, py, pz = float(p0[0]), float(p0[1]), float(p0[2])
+    vx, vy, vz = float(v0[0]), float(v0[1]), float(v0[2])
+    wx, wy, wz = float(w[0]), float(w[1]), float(w[2])
+    kd, km, g = K_D, K_M, -9.81
 
-    def acc(v):
-        return G - K_D * np.linalg.norm(v) * v + K_M * np.cross(w, v)
+    def acc(vx, vy, vz):
+        sp = math.sqrt(vx * vx + vy * vy + vz * vz)
+        return (-kd * sp * vx + km * (wy * vz - wz * vy),
+                -kd * sp * vy + km * (wz * vx - wx * vz),
+                g - kd * sp * vz + km * (wx * vy - wy * vx))
+    out[0] = (px, py, pz)
+    tc = t[0]
     for i in range(1, len(t)):
         T = t[i] - tc
-        n = max(1, int(np.ceil(abs(T) / 0.002)))
+        n = max(1, int(math.ceil(abs(T) / max_h)))
         h = T / n
         for _ in range(n):
-            p, v = y[:3], y[3:]
-            k1v, k1p = acc(v), v
-            k2v, k2p = acc(v + 0.5 * h * k1v), v + 0.5 * h * k1v
-            k3v, k3p = acc(v + 0.5 * h * k2v), v + 0.5 * h * k2v
-            k4v, k4p = acc(v + h * k3v), v + h * k3v
-            y = np.r_[p + h / 6 * (k1p + 2 * k2p + 2 * k3p + k4p), v + h / 6 * (k1v + 2 * k2v + 2 * k3v + k4v)]
+            a1 = acc(vx, vy, vz)
+            b1 = (vx + 0.5 * h * a1[0], vy + 0.5 * h * a1[1], vz + 0.5 * h * a1[2])
+            a2 = acc(*b1)
+            b2 = (vx + 0.5 * h * a2[0], vy + 0.5 * h * a2[1], vz + 0.5 * h * a2[2])
+            a3 = acc(*b2)
+            b3 = (vx + h * a3[0], vy + h * a3[1], vz + h * a3[2])
+            a4 = acc(*b3)
+            px += h / 6 * (vx + 2 * b1[0] + 2 * b2[0] + b3[0])
+            py += h / 6 * (vy + 2 * b1[1] + 2 * b2[1] + b3[1])
+            pz += h / 6 * (vz + 2 * b1[2] + 2 * b2[2] + b3[2])
+            vx += h / 6 * (a1[0] + 2 * a2[0] + 2 * a3[0] + a4[0])
+            vy += h / 6 * (a1[1] + 2 * a2[1] + 2 * a3[1] + a4[1])
+            vz += h / 6 * (a1[2] + 2 * a2[2] + 2 * a3[2] + a4[2])
         tc = t[i]
-        out[i] = y[:3]
+        out[i] = (px, py, pz)
     return out
 
 
@@ -81,10 +95,17 @@ def backproject_depth(uv: np.ndarray, depth: float, cal) -> np.ndarray:
 
 
 def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bounce_start: bool = False,
-               spin: bool = True, sigma_px: float = 2.0, depth_guess: float | None = None) -> dict:
+               spin: bool = True, sigma_px: float = 2.0, depth_guess: float | None = None,
+               anchor_start: np.ndarray | None = None, anchor_end: np.ndarray | None = None,
+               anchor_sd_m: float = 0.06) -> dict:
     """Fit one flight (no bounce or hit inside). t (s), uv (N x 2 px). bounce_end / bounce_start: the flight
     ends / starts on the table top (z = 0 there, a soft constraint). Returns p0, v0 (table frame, at t[0]),
-    spin_rps vector, speeds at both ends, rms_px, topspin/backspin class with a confidence."""
+    spin_rps vector, speeds at both ends, rms_px, topspin/backspin class with a confidence.
+
+    One camera alone cannot fix the depth once spin is free: Magnus can bend the arc like gravity does at any
+    distance. So the fit is anchored by points known in 3D: a bounce on the table (its pixel ray meets the
+    table plane z = 0, a full 3D point), and/or where the racket met the ball (anchor_start / anchor_end, e.g.
+    the racket head from the 3D skeleton, +- anchor_sd_m)."""
     t = np.asarray(t, float) - float(t[0])
     uv = np.asarray(uv, float)
     n = len(t)
@@ -93,10 +114,40 @@ def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bou
     cam_c = -cal.R.T @ cal.t
     tbl_c = np.array([1.37, 0.76, 0.0])
     D = depth_guess or float(np.linalg.norm(cam_c - tbl_c))
+
+    def on_table(px):  # pixel ray meets the table plane z = 0
+        d = cal.R.T @ np.array([(px[0] - cal.width / 2) / cal.focal_px, (px[1] - cal.height / 2) / cal.focal_px, 1.0])
+        lam = -cam_c[2] / d[2] if abs(d[2]) > 1e-9 else np.nan
+        return cam_c + lam * d if lam > 0 else None
+    a_s = None if anchor_start is None else np.asarray(anchor_start, float)
+    a_e = None if anchor_end is None else np.asarray(anchor_end, float)
+    if bounce_start and a_s is None:
+        a_s = on_table(uv[0])
+    if bounce_end and a_e is None:
+        a_e = on_table(uv[-1])
+    sd_s = sd_e = anchor_sd_m
+
+    def bounce_sd(pt):  # how well a pixel pins a point on the table: bad when the view grazes the table
+        ray = pt - cam_c
+        dist = np.linalg.norm(ray)
+        sin_el = abs(ray[2]) / dist
+        return float(np.hypot(0.03, dist * 3.0 * sigma_px / cal.focal_px / max(sin_el, 1e-3)))
+    if bounce_start and anchor_start is None and a_s is not None:
+        sd_s = bounce_sd(a_s)
+        if sd_s > 0.4:
+            a_s = None
+    if bounce_end and anchor_end is None and a_e is not None:
+        sd_e = bounce_sd(a_e)
+        if sd_e > 0.4:
+            a_e = None
     best = None
     for dscale in (0.7, 1.0, 1.4):
-        p0 = backproject_depth(uv[0], D * dscale, cal)
-        p1 = backproject_depth(uv[-1], D * dscale, cal)
+        p0 = a_s if a_s is not None else backproject_depth(uv[0], D * dscale, cal)
+        p1 = a_e if a_e is not None else backproject_depth(uv[-1], D * dscale, cal)
+        if a_s is None and a_e is not None:  # same depth ratio at the start as the anchored end
+            p0 = backproject_depth(uv[0], np.linalg.norm(a_e - cam_c) * dscale, cal)
+        if a_e is None and a_s is not None:
+            p1 = backproject_depth(uv[-1], np.linalg.norm(a_s - cam_c) * dscale, cal)
         v0 = (p1 - p0) / max(t[-1], 1e-3)
         v0[2] += 0.5 * 9.81 * t[-1]
         x0 = np.r_[p0, v0, np.zeros(3)] if spin else np.r_[p0, v0]
@@ -106,6 +157,10 @@ def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bou
             P = _rk_positions(x[:3], x[3:6], w, t)
             r = ((project(P, cal) - uv) / sigma_px).ravel()
             extra = []
+            if a_e is not None:
+                extra.extend(list((P[-1] - a_e) / sd_e))
+            if a_s is not None:
+                extra.extend(list((P[0] - a_s) / sd_s))
             if bounce_end:
                 extra.append(P[-1, 2] / 0.01)
             if bounce_start:

@@ -38,37 +38,48 @@ def flights(rng, n):
 
 
 def main():
+    """Outgoing ball: leaves the racket (known from the 3D skeleton to ~anchor cm) and bounces on the far half
+    (image point on the table plane). Scenarios: both anchors, bounce only, racket only."""
     rng = np.random.default_rng(1)
     rows = []
     for cam_name, cal in CAMS.items():
+        if len(sys.argv) > 1 and cam_name not in sys.argv[1:]:
+            continue
         for fps in (60, 120, 240):
-            for noise in (1.0, 2.0):
-                errs_v, errs_p, sign_ok, unclear = [], [], 0, 0
-                N = 25
-                for p0, v0, w in flights(rng, N):
-                    tt = np.arange(0, 0.5, 1 / fps)
+            for scen in ("racket+bounce", "bounce", "racket"):
+                noise = 1.5
+                errs_v, errs_ve, errs_p, sign_ok, unclear, n = [], [], [], 0, 0, 0
+                for p0, v0, w in flights(rng, 14):
+                    v0 = v0.copy(); v0[2] = rng.uniform(0.5, 3.0)  # reach the far half
+                    tt = np.arange(0, 0.8, 1 / fps)
                     P = B.simulate(p0, v0, w, tt)
-                    keep = (P[:, 0] < 2.74) & (P[:, 2] > 0) if True else None
-                    # stop at the bounce (first z<=0 on the table) or table end
-                    k = np.argmax(~keep) if (~keep).any() else len(tt)
-                    if k < 6:
+                    below = np.nonzero(P[:, 2] <= 0)[0]
+                    if not len(below):
+                        continue
+                    k = below[0]
+                    if not (1.37 < P[k, 0] < 2.74) or k < 5:
                         continue
                     tt, P = tt[:k], P[:k]
-                    bounce = P[-1, 0] < 2.74 and k < len(keep) and not keep[k] if k < len(keep) else False
                     uv = B.project(P, cal) + rng.normal(0, noise, (len(tt), 2))
-                    r = B.fit_flight(tt, uv, cal, bounce_end=False)
+                    a_s = p0 + rng.normal(0, 0.05, 3) if "racket" in scen else None
+                    r = B.fit_flight(tt, uv, cal, bounce_end="bounce" in scen, anchor_start=a_s)
+                    n += 1
                     errs_v.append(abs(r["speed_start"] - np.linalg.norm(v0)) / np.linalg.norm(v0))
+                    v_end_true = np.linalg.norm(P[-1] - P[-2]) * fps
+                    errs_ve.append(abs(r["speed_end"] - v_end_true) / v_end_true)
                     errs_p.append(np.linalg.norm(np.array(r["p0"]) - p0))
                     true_down = -(B.K_M * np.cross(w, v0))[2]
                     if r["spin_class"] == "unclear":
                         unclear += 1
                     elif (r["spin_class"] == "topspin") == (true_down > 0):
                         sign_ok += 1
-                n = len(errs_v)
-                rows.append(dict(cam=cam_name, fps=fps, noise_px=noise, n=n,
-                                 speed_err_med=round(float(np.median(errs_v)) * 100, 1),
-                                 pos_err_med_cm=round(float(np.median(errs_p)) * 100, 1),
-                                 spin_sign_correct=f"{sign_ok}/{n - unclear}", spin_unclear=unclear))
+                if not n:
+                    continue
+                rows.append(dict(cam=cam_name, fps=fps, anchors=scen, n=n,
+                                 speed_err_pct=round(float(np.median(errs_v)) * 100, 1),
+                                 speed_end_err_pct=round(float(np.median(errs_ve)) * 100, 1),
+                                 start_err_cm=round(float(np.median(errs_p)) * 100, 1),
+                                 spin_right=f"{sign_ok}/{n - unclear}", spin_unclear=unclear))
                 print(json.dumps(rows[-1]), flush=True)
     (OUT / "synth.json").write_text(json.dumps(rows, indent=1))
 

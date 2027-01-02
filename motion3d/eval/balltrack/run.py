@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import pickle
 import sys
 import time
@@ -28,7 +29,7 @@ CLIPS = {
 def run(name: str, max_frames: int | None = None) -> dict:
     jd = CLIPS[name]
     pose = PoseTrack.load(jd / "pose.npz")
-    hand = json.loads((jd / "result.json").read_text(encoding="utf-8"))["subject"]["handedness"]
+    hand = os.environ.get("HAND") or json.loads((jd / "result.json").read_text(encoding="utf-8"))["subject"]["handedness"]
     t = time.time()
     res = track_ball(jd / "video.mp4", pose, fps=None, hand=hand, keep_candidates=True, max_frames=max_frames)
     dt = time.time() - t
