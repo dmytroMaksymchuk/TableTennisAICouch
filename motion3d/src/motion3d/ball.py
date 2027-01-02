@@ -911,6 +911,23 @@ def _hand_xy(kp, sc, hand, n):
     return hxy
 
 
+def _arm_dist(xy, t, kp, sc, hand, thr=0.3):
+    """Distance of each point to the racket arm polyline (shoulder-elbow-wrist) at its frame; NaN if unknown."""
+    sh, el, wr = (6, 8, 10) if hand == "right" else (5, 7, 9)
+    f = np.clip(t.astype(int), 0, len(kp) - 1)
+    out = np.full(len(t), np.nan)
+    for a_, b_ in ((sh, el), (el, wr)):
+        A, Bp = kp[f, a_], kp[f, b_]
+        ok = (sc[f, a_] > thr) & (sc[f, b_] > thr)
+        ab = Bp - A
+        L2 = np.maximum((ab ** 2).sum(1), 1e-6)
+        u = np.clip(((xy - A) * ab).sum(1) / L2, 0, 1)
+        d = np.linalg.norm(xy - (A + u[:, None] * ab), axis=1)
+        d[~ok] = np.nan
+        out = np.fmin(out, d)
+    return out
+
+
 def _assemble(cands, n, fps, d0, W, H, p: Params, kp, sc, hand):
     tr = Tracker(cands, fps, d0, W, H, p)
     raw = tr.tracks()
@@ -953,6 +970,11 @@ def _assemble(cands, n, fps, d0, W, H, p: Params, kp, sc, hand):
                     continue                    # moves with the hand
             if kp is not None and _inside_body_frac(xy, t, kp, sc, 2.5 * d0, hand) > 0.8:
                 continue                        # stays on the player (hair, face, shirt)
+            if kp is not None:                  # rides along the racket forearm / upper arm (skin, sleeve edge)
+                da = _arm_dist(xy, t, kp, sc, hand)
+                fa = np.isfinite(da)
+                if fa.sum() >= 0.6 * len(t) and (da[fa] < 2.0 * d0).mean() > 0.6:
+                    continue
             keep.append(sg)
         segs = keep
     segs = _extend_segments(segs, cands, tr, d0, p)
@@ -1126,11 +1148,55 @@ def _assemble(cands, n, fps, d0, W, H, p: Params, kp, sc, hand):
                 rank[t] = rk
                 x, y = detd[t] if isdet else (q[0], q[1])
                 fx[t], fy[t], fc[t], fs[t], fd[t] = x, y, c, s["id"], isdet
+    flights = _flights(seg_out, events, hxy, n)
     for s in seg_out:
         s.pop("_model")
         s.pop("det")
     return {"frames": {"x": fx, "y": fy, "conf": fc, "segment": fs, "detected": fd},
-            "segments": seg_out, "events": events}
+            "segments": seg_out, "events": events, "flights": flights}
+
+
+def _flights(seg_out, events, hxy, n):
+    """One entry per flight segment, ready for a 3D flight fit (motion3d.ball3d.fit_flight):
+    detected frames + pixel positions (full-res), and how the flight starts and ends.
+      start: {"type": "hit", "by": "player"|"other", "frame", "uv" (contact point on the curve),
+              "hand_uv" (racket-hand keypoint at that frame, if known)} | {"type": "bounce", ...} | None
+      end:   same layout, or {"type": "lost", "reason": ...}
+    ends_at_bounce / starts_at_hit are shortcuts; bounce_uv is the pixel of the end bounce."""
+    by_in, by_out = {}, {}
+    for e in events:
+        if e.get("segment_in") is not None:
+            by_in.setdefault(e["segment_in"], e)
+        if e.get("segment_out") is not None:
+            by_out.setdefault(e["segment_out"], e)
+
+    def pack(e):
+        if e is None:
+            return None
+        d = {"type": e["type"], "frame": e["frame"], "uv": [e["x"], e["y"]], "conf": e["conf"]}
+        for k in ("by", "reason"):
+            if k in e:
+                d[k] = e[k]
+        if e["type"] == "hit" and hxy is not None:
+            f = int(np.clip(round(e["frame"]), 0, n - 1))
+            if np.isfinite(hxy[f]).all():
+                d["hand_uv"] = [round(float(hxy[f, 0]), 1), round(float(hxy[f, 1]), 1)]
+        return d
+
+    out = []
+    for s in seg_out:
+        st, en = pack(by_out.get(s["id"])), pack(by_in.get(s["id"]))
+        out.append({
+            "segment": s["id"], "start_frame": s["start"], "end_frame": s["end"], "conf": s["conf"],
+            "primary": s["primary"], "rms_px": s["rms_px"],
+            "frames": [d[0] for d in s["det"]], "uv": [[d[1], d[2]] for d in s["det"]],
+            "start": st, "end": en,
+            "starts_at_hit": bool(st and st["type"] == "hit"),
+            "ends_at_bounce": bool(en and en["type"] == "bounce"),
+            "bounce_uv": en["uv"] if en and en["type"] == "bounce" else None,
+            "bounce_frame": en["frame"] if en and en["type"] == "bounce" else None,
+        })
+    return out
 
 
 def to_json(res: dict) -> dict:

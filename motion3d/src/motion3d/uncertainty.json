@@ -223,5 +223,13 @@
   "abs": 10.0,
   "rel": 0.0,
   "note": "GUESS, not measured yet (coaching agent, 2027-01-01): like elbow_angle_backswing (+-9.7)"
+ },
+ "ball_speed_in": {
+  "rel": 0.3,
+  "note": "guess until checked on video with known ball speed; synthetic fits 1-7%"
+ },
+ "ball_speed_out": {
+  "rel": 0.3,
+  "note": "guess until checked on video with known ball speed; synthetic fits 1-7%"
  }
 }

@@ -97,7 +97,7 @@ def backproject_depth(uv: np.ndarray, depth: float, cal) -> np.ndarray:
 def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bounce_start: bool = False,
                spin: bool = True, sigma_px: float = 2.0, depth_guess: float | None = None,
                anchor_start: np.ndarray | None = None, anchor_end: np.ndarray | None = None,
-               anchor_sd_m: float = 0.06) -> dict:
+               anchor_sd_m: float = 0.06, over_net: str | None = None) -> dict:
     """Fit one flight (no bounce or hit inside). t (s), uv (N x 2 px). bounce_end / bounce_start: the flight
     ends / starts on the table top (z = 0 there, a soft constraint). Returns p0, v0 (table frame, at t[0]),
     spin_rps vector, speeds at both ends, rms_px, topspin/backspin class with a confidence.
@@ -105,7 +105,10 @@ def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bou
     One camera alone cannot fix the depth once spin is free: Magnus can bend the arc like gravity does at any
     distance. So the fit is anchored by points known in 3D: a bounce on the table (its pixel ray meets the
     table plane z = 0, a full 3D point), and/or where the racket met the ball (anchor_start / anchor_end, e.g.
-    the racket head from the 3D skeleton, +- anchor_sd_m)."""
+    the racket head from the 3D skeleton, +- anchor_sd_m).
+    over_net: "before" (an incoming ball: followed back in time it must have crossed the net, 0-50 cm above the
+    table) or "after" (an outgoing ball must cross it later). A physical constraint on the depth when the
+    tracked part of the flight is short."""
     t = np.asarray(t, float) - float(t[0])
     uv = np.asarray(uv, float)
     n = len(t)
@@ -165,6 +168,19 @@ def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bou
                 extra.append(P[-1, 2] / 0.01)
             if bounce_start:
                 extra.append(P[0, 2] / 0.01)
+            if over_net:
+                tb = -np.linspace(0, 0.7, 29) if over_net == "before" else t[-1] + np.linspace(0, 0.7, 29)
+                Q = _rk_positions(P[0] if over_net == "before" else P[-1], x[3:6] if over_net == "before" else
+                                  (P[-1] - P[-2]) / max(t[-1] - t[-2], 1e-3), w, tb - tb[0])
+                xn = 1.37
+                cross = np.nonzero(np.diff(np.sign(Q[:, 0] - xn)))[0]
+                if len(cross):
+                    i = cross[0]
+                    a_ = (xn - Q[i, 0]) / (Q[i + 1, 0] - Q[i, 0] + 1e-12)
+                    zn = Q[i, 2] + a_ * (Q[i + 1, 2] - Q[i, 2])
+                    extra.append(max(0.0, 0.03 - zn) / 0.03 + max(0.0, zn - 0.5) / 0.1)
+                else:
+                    extra.append(abs(xn - Q[np.argmin(np.abs(Q[:, 0] - xn)), 0]) / 0.2)
             if spin:
                 extra.extend(list(w / 150.0))  # weak prior: spin rarely above ~150 rev/s
             return np.r_[r, extra]
@@ -203,3 +219,95 @@ def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bou
         "magnus_down_ms2": float(down), "magnus_down_sd": sd, "spin_class": cls,
         "rms_px": rms, "positions": P.tolist(), "direction": vm.tolist(),
     }
+
+
+def _cam_to_table(Xc: np.ndarray, cal) -> np.ndarray:
+    return (np.asarray(Xc, float) - cal.t) @ cal.R      # R^T (Xc - t), row vectors
+
+
+def analyse_flights(ball_res: dict, cal, racket_cam: np.ndarray, fps: float, strokes: list[dict],
+                    R_world: np.ndarray, origin_cam: np.ndarray, min_points: int = 6, max_rms_px: float = 4.0) -> dict:
+    """3D flights from the 2D ball tracker (motion3d.ball.track_ball). Flights that end at the player's racket are
+    the incoming balls, flights that leave it the outgoing ones; both are anchored at the racket head position
+    from the 3D skeleton (racket_cam, T x 3 camera coordinates, NaN where unknown). Flights anchored only by a
+    bounce are fitted when the camera sees the table from high enough. Adds ball_speed_in / _out and
+    spin_in / _out to the strokes it can match (±0.1 s). Returns {"flights": [...], "ball3d": [{t, p}], "landings": [...]}."""
+    import warnings
+    warnings.filterwarnings("ignore", category=RuntimeWarning, module=__name__)  # overflow while the optimiser explores
+    T = len(racket_cam)
+    out_flights, pts, landings = [], [], []
+    by_contact = {int(round(s.get("ball_contact_frame", s["frames"]["contact"]))): s for s in strokes}
+    tol = max(2, int(round(0.1 * fps)))
+
+    def match(frame):
+        best = None
+        for c, s in by_contact.items():
+            if abs(c - frame) <= tol and (best is None or abs(c - frame) < abs(best[0] - frame)):
+                best = (c, s)
+        return best[1] if best else None
+
+    def head_at(frame):
+        i = int(round(frame))
+        if not 0 <= i < T:
+            return None
+        h = racket_cam[i]
+        return None if not np.all(np.isfinite(h)) else _cam_to_table(h, cal)
+
+    for fl in ball_res.get("flights", []):
+        fr = np.asarray(fl.get("frames", []), float)
+        uv = np.asarray(fl.get("uv", []), float)
+        if len(fr) < min_points or uv.shape != (len(fr), 2):
+            continue
+        st, en = fl.get("start") or {}, fl.get("end") or {}
+        out_hit = st.get("type") == "hit" and st.get("by") == "player"
+        in_hit = en.get("type") == "hit" and en.get("by") == "player"
+        a_s = head_at(st["frame"]) if out_hit else None
+        a_e = head_at(en["frame"]) if in_hit else None
+        b_s, b_e = st.get("type") == "bounce", en.get("type") == "bounce"
+        if a_s is None and a_e is None and not (b_s or b_e):
+            continue  # nothing fixes the depth
+        t = fr / fps
+        # a hit or bounce frame just outside the detections: extend the time axis to it via the anchor only
+        try:
+            r = fit_flight(t, uv, cal, bounce_end=b_e, bounce_start=b_s, anchor_start=a_s if a_s is not None and abs(st["frame"] - fr[0]) < 1.5 else None,
+                           anchor_end=a_e if a_e is not None and abs(en["frame"] - fr[-1]) < 1.5 else None,
+                           anchor_sd_m=0.10, over_net="before" if in_hit and not b_s else "after" if out_hit and not b_e else None)
+        except Exception:  # noqa: BLE001
+            continue
+        if r["rms_px"] > max_rms_px or not (1.0 < r["speed_start"] < 40.0):
+            continue
+        if (a_s is None or abs(st["frame"] - fr[0]) >= 1.5) and (a_e is None or abs(en["frame"] - fr[-1]) >= 1.5) \
+                and not (b_s or b_e):
+            continue
+        Pt = np.asarray(r["positions"])
+        if Pt[:, 2].min() < -0.15:  # went through the table: wrong depth
+            continue
+        # inside the playing area (table frame): a few metres around the table, below 3 m; a rally ball is 2-30 m/s
+        if not (np.all((Pt[:, 0] > -4) & (Pt[:, 0] < 6.7) & (np.abs(Pt[:, 1] - 0.76) < 3.5) & (Pt[:, 2] < 3.0))
+                and 3.0 <= r["speed_start"] <= 30.0):
+            continue
+        on_tbl = lambda q: -0.1 < q[0] < 2.84 and -0.1 < q[1] < 1.625  # noqa: E731
+        b_e = b_e and on_tbl(Pt[-1])
+        b_s = b_s and on_tbl(Pt[0])
+        kind = "out" if out_hit else "in" if in_hit else "other"
+        item = {"start_frame": float(fr[0]), "end_frame": float(fr[-1]), "kind": kind,
+                "speed_start": round(r["speed_start"], 2), "speed_end": round(r["speed_end"], 2),
+                "spin_class": r["spin_class"], "magnus_down_ms2": round(r["magnus_down_ms2"], 2),
+                "rms_px": round(r["rms_px"], 2),
+                "anchors": [k for k, v in (("racket_start", a_s), ("racket_end", a_e), ("bounce_start", b_s), ("bounce_end", b_e)) if v is not None and v is not False],
+                "positions_table": np.round(Pt, 3).tolist()}
+        if b_e:
+            landings.append({"x": round(float(Pt[-1, 0]), 3), "y": round(float(Pt[-1, 1]), 3), "frame": float(fr[-1]), "kind": kind})
+        if b_s:
+            landings.append({"x": round(float(Pt[0, 0]), 3), "y": round(float(Pt[0, 1]), 3), "frame": float(fr[0]), "kind": "before_" + kind})
+        out_flights.append(item)
+        Pc = Pt @ cal.R.T + cal.t
+        Pw = (Pc - origin_cam) @ R_world.T
+        pts.extend({"t": round(float(ti), 4), "p": [round(float(v), 3) for v in p]} for ti, p in zip(t, Pw))
+        s = match(en["frame"]) if in_hit else match(st["frame"]) if out_hit else None
+        if s is not None:
+            key = "in" if in_hit else "out"
+            s.setdefault("ball", {})[key] = {"speed": item["speed_end"] if key == "in" else item["speed_start"],
+                                             "spin": item["spin_class"], "anchors": item["anchors"]}
+    pts.sort(key=lambda d: d["t"])
+    return {"flights": out_flights, "ball3d": pts, "landings": landings}

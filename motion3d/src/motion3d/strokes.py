@@ -22,10 +22,12 @@ METRIC_INFO: dict[str, tuple[str, str, str]] = {
     "peak_hand_speed": ("Peak hand speed", "m/s", "Fastest speed of the playing hand (knuckles) in the swing; racket speed is higher."),
     "peak_racket_speed": ("Peak racket speed", "m/s", "Fastest speed of the racket head near contact, from tracking the blade in the video (experimental; shown only when the blade was seen in most frames before contact)."),
     "racket_detected_fraction": ("Racket seen before contact", "", "Share of the 6 frames up to contact where the blade was found in the video (1 = all)."),
-    "racket_face_angle": ("Racket face angle at contact", "°", "Tilt of the hitting face at ball contact from the blade's outline in the video (experimental): below 0 closed (face turned down), above 0 open, within ±15° about vertical. Shown only when the blade was seen sharply just before contact."),
+    "racket_face_angle": ("Racket face angle at contact", "Â°", "Tilt of the hitting face at ball contact from the blade's outline in the video (experimental): below 0 closed (face turned down), above 0 open, within Â±15Â° about vertical. Shown only when the blade was seen sharply just before contact."),
+    "ball_speed_in": ("Incoming ball speed", "m/s", "Speed of the ball just before your racket meets it (experimental: 3D fit of the tracked ball)."),
+    "ball_speed_out": ("Outgoing ball speed", "m/s", "Speed of the ball just after it leaves your racket (experimental: 3D fit of the tracked ball)."),
     "distance_behind_table": ("Distance behind the table", "m", "How far behind the nearer end line your hips are at contact (table found in the video)."),
     "position_across_table": ("Position across the table", "m", "Where your hips are across the table width at contact, from the side nearest the camera."),
-    "peak_hand_accel": ("Peak hand acceleration", "m/s²", "Largest acceleration of the playing hand during the forward swing."),
+    "peak_hand_accel": ("Peak hand acceleration", "m/sÂ²", "Largest acceleration of the playing hand during the forward swing."),
     "backswing_time": ("Backswing time", "s", "From the hand starting back to the hand turning forward."),
     "forward_swing_time": ("Forward swing time", "s", "From the end of the backswing to contact (peak hand speed)."),
     "follow_through_time": ("Follow-through time", "s", "From contact until the hand slows to a stop."),
@@ -92,7 +94,7 @@ def find_strokes(hand_speed: np.ndarray, fps: float, valid: np.ndarray, min_peak
     """hand_vel (F x 3, world frame): if given, a peak only counts as a stroke when the hand moves along
     the clip's dominant swing direction at the peak. That direction is the speed-weighted mean of the hand's
     direction at all candidate peaks: strokes are faster than the recovery movements that go the other way,
-    so they dominate it. (The chest direction is not used: in a sideways forehand stance it is ~70° off the
+    so they dominate it. (The chest direction is not used: in a sideways forehand stance it is ~70Â° off the
     swing direction, which dropped real strokes.) For mixed forehand/backhand play the sideways parts
     cancel and the shared "towards the table" part remains."""
     sp = np.where(valid, hand_speed, 0)
@@ -208,8 +210,8 @@ def classify(P: np.ndarray, fr: dict, fps: float, hand: str) -> tuple[str, float
     return ("forehand" if score > 0 else "backhand"), conf
 
 
-# Ball meets racket this long before the peak hand speed (eval/ball: 16 hand-checked strokes -1.6 ± 0.4 frames,
-# 46 detector-fitted strokes -1.2 ± 0.7 frames at 60 fps). "At contact" metrics are read at peak - this.
+# Ball meets racket this long before the peak hand speed (eval/ball: 16 hand-checked strokes -1.6 Â± 0.4 frames,
+# 46 detector-fitted strokes -1.2 Â± 0.7 frames at 60 fps). "At contact" metrics are read at peak - this.
 BALL_CONTACT_BEFORE_PEAK_S = 0.025
 
 
@@ -273,7 +275,7 @@ def stroke_metrics(P: np.ndarray, ser: dict[str, np.ndarray], fr: dict, fps: flo
     m["t_elbow_peak"] = float((win.start + int(np.argmax(eav)) - c) * ms)
 
     knee = ser[f"knee_angle_{h}"]
-    # deepest bend within ±0.1 s of the end of the backswing: steadier than the single frame
+    # deepest bend within Â±0.1 s of the end of the backswing: steadier than the single frame
     kw = knee[max(0, b - int(0.1 * fps)):b + int(0.1 * fps) + 1]
     m["knee_flexion_backswing"] = float(180 - np.min(kw)) if len(kw) else float(180 - knee[b])
     both = np.minimum(ser["knee_angle_l"][s:c + 1], ser["knee_angle_r"][s:c + 1])

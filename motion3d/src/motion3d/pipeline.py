@@ -263,6 +263,37 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
                                "value": round(float(val), 4) if val is not None and np.isfinite(val) else None,
                                "uncertainty": metric_uncertainty(k, val)}
 
+    # ball (experimental): 2D tracker, then physics fits of the flights to and from the racket in 3D
+    ball_out = None
+    if cal is not None and strokes:
+        try:
+            from . import ball as BA
+            from . import ball3d as B3
+            prog("Tracking the ball", 0.99)
+            bres = BA.track_ball(vid, track, fps=fps, hand=hand)
+            if rk is not None and np.isfinite(rk.head_world).any():
+                head_cam = rk.head_world @ fitres.R_world + fitres.origin_cam
+            else:
+                head_cam = np.full((len(valid), 3), np.nan)
+            hh = "r" if hand == "right" else "l"
+            Pc = fitres.joints_cam
+            fa = Pc[:, S.IDX[f"{hh}_hand_mid"]] - Pc[:, S.IDX[f"{hh}_elbow"]]
+            proxy = Pc[:, S.IDX[f"{hh}_hand_mid"]] + 0.15 * fa / (np.linalg.norm(fa, axis=1, keepdims=True) + 1e-9)
+            head_cam = np.where(np.isfinite(head_cam), head_cam, proxy)  # racket head, or hand + 15 cm along the forearm
+            ball_out = B3.analyse_flights(bres, cal, head_cam, fps, strokes, fitres.R_world, fitres.origin_cam)
+            ball_out["tracked_fraction"] = round(float(np.isfinite(np.asarray(bres["frames"]["x"], float)).mean()), 3)
+            log.info("ball: %d 3D flights, %d landings", len(ball_out["flights"]), len(ball_out["landings"]))
+        except Exception as e:  # noqa: BLE001 - never fail the analysis because of the ball
+            log.warning("ball tracking failed: %s", e)
+            ball_out = None
+    lap("ball")
+    for s in strokes:
+        bi = (s.get("ball") or {})
+        for k, d in (("ball_speed_in", bi.get("in")), ("ball_speed_out", bi.get("out"))):
+            val = d["speed"] if d else None
+            s["metrics"][k] = {"label": ST.METRIC_INFO[k][0], "unit": ST.METRIC_INFO[k][1], "help": ST.METRIC_INFO[k][2],
+                               "value": val, "uncertainty": metric_uncertainty(k, val)}
+
     if "table" in scene:  # where the player stands relative to the table at contact (pelvis, table frame)
         from . import table as TB
         pel = TB.to_table_frame(0.5 * (P[:, S.IDX["l_hip"]] + P[:, S.IDX["r_hip"]]), scene["table"])
@@ -334,6 +365,7 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         "strokes": strokes,
         "summary": {"n_strokes": len(strokes), "by_type": by_type},
         "rallies": rallies,
+        **({"ball": {k: v for k, v in ball_out.items() if k != "ball3d"}, "ball3d": ball_out["ball3d"]} if ball_out else {}),
         "quality": {
             "mean_keypoint_score": round(float(track.score[track.valid][:, S.WB_INDEX].mean()), 3),
             "valid_fraction": round(vf, 3),
