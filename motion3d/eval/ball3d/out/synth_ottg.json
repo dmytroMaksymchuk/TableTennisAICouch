@@ -1,0 +1,130 @@
+{
+ "bounce": {
+  "n": 48,
+  "spin-40": {
+   "topspin": 0,
+   "backspin": 12,
+   "unclear": 0,
+   "fit_median": -39.6
+  },
+  "spin0": {
+   "topspin": 0,
+   "backspin": 0,
+   "unclear": 12,
+   "fit_median": 0.2
+  },
+  "spin40": {
+   "topspin": 12,
+   "backspin": 0,
+   "unclear": 0,
+   "fit_median": 39.1
+  },
+  "spin80": {
+   "topspin": 12,
+   "backspin": 0,
+   "unclear": 0,
+   "fit_median": 79.1
+  },
+  "speed_err_abs_median_pct": 0.5,
+  "speed_err_p90_pct": 1.1,
+  "bounce_err_m_median": 0.014,
+  "bounce_err_m_p90": 0.03,
+  "bounce_dt_frames_p90": 0.0
+ },
+ "bounce+size": {
+  "n": 48,
+  "spin-40": {
+   "topspin": 0,
+   "backspin": 12,
+   "unclear": 0,
+   "fit_median": -39.6
+  },
+  "spin0": {
+   "topspin": 0,
+   "backspin": 0,
+   "unclear": 12,
+   "fit_median": 0.1
+  },
+  "spin40": {
+   "topspin": 12,
+   "backspin": 0,
+   "unclear": 0,
+   "fit_median": 39.1
+  },
+  "spin80": {
+   "topspin": 12,
+   "backspin": 0,
+   "unclear": 0,
+   "fit_median": 79.1
+  },
+  "speed_err_abs_median_pct": 0.6,
+  "speed_err_p90_pct": 1.1,
+  "bounce_err_m_median": 0.014,
+  "bounce_err_m_p90": 0.028,
+  "bounce_dt_frames_p90": 0.0
+ },
+ "lands": {
+  "n": 48,
+  "spin-40": {
+   "topspin": 0,
+   "backspin": 10,
+   "unclear": 2,
+   "fit_median": -42.7
+  },
+  "spin0": {
+   "topspin": 0,
+   "backspin": 3,
+   "unclear": 9,
+   "fit_median": -2.3
+  },
+  "spin40": {
+   "topspin": 9,
+   "backspin": 0,
+   "unclear": 3,
+   "fit_median": 33.3
+  },
+  "spin80": {
+   "topspin": 12,
+   "backspin": 0,
+   "unclear": 0,
+   "fit_median": 66.2
+  },
+  "speed_err_abs_median_pct": 15.0,
+  "speed_err_p90_pct": 26.9,
+  "bounce_err_m_median": 0.518,
+  "bounce_err_m_p90": 0.983,
+  "bounce_dt_frames_p90": 8.56
+ },
+ "lands+size": {
+  "n": 48,
+  "spin-40": {
+   "topspin": 0,
+   "backspin": 12,
+   "unclear": 0,
+   "fit_median": -40.0
+  },
+  "spin0": {
+   "topspin": 0,
+   "backspin": 0,
+   "unclear": 12,
+   "fit_median": -0.6
+  },
+  "spin40": {
+   "topspin": 12,
+   "backspin": 0,
+   "unclear": 0,
+   "fit_median": 38.9
+  },
+  "spin80": {
+   "topspin": 12,
+   "backspin": 0,
+   "unclear": 0,
+   "fit_median": 78.8
+  },
+  "speed_err_abs_median_pct": 1.5,
+  "speed_err_p90_pct": 3.5,
+  "bounce_err_m_median": 0.049,
+  "bounce_err_m_p90": 0.129,
+  "bounce_dt_frames_p90": 1.2
+ }
+}

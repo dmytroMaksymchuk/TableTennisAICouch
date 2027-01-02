@@ -1,0 +1,33 @@
+{
+ "2d_rally_recall": 0.613,
+ "2d_rally_precision": 0.946,
+ "A1_marked_shots": 21,
+ "A1_fitted_frac": 0.952,
+ "A1_builder_shots": 42,
+ "A1_builder_fitted_frac": 0.786,
+ "A2_fitted_bounces": 35,
+ "A2_in_markup_windows": 24,
+ "A2_within_3f": 0.875,
+ "A2_within_3f_and_on_table": 0.875,
+ "A2_marked_bounces": 28,
+ "A2_marked_found": 21,
+ "A2_frame_err_median": 0.4,
+ "A2_seen_vs_predicted": {
+  "seen": 11,
+  "predicted": 13,
+  "seen_good": 10,
+  "pred_good": 11
+ },
+ "A2_spot_vs_markup_px_median": 12.0,
+ "A3_speed_3_30_frac": 0.985,
+ "A3_speeding_up_gt10pct": 1,
+ "A3_speed_median": 10.57,
+ "A4_decided_frac": 0.833,
+ "A4_drive_flights": 21,
+ "A4_drive_topspin_of_decided": 1.0,
+ "spin_counts": {
+  "topspin": 54,
+  "backspin": 1,
+  "unclear": 11
+ }
+}
