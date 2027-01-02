@@ -49,7 +49,21 @@ export type Stroke = {
   quality?: number;
   quality_notes?: string[];
   metrics: Record<string, Metric>;
+  /** ball flights into / out of this stroke's racket contact (experimental); absent without ball tracking */
+  ball?: { in?: StrokeBallSide; out?: StrokeBallSide };
 };
+
+export type Spin = "topspin" | "backspin" | "unclear";
+export type StrokeBallSide = { speed: number; spin?: Spin; anchors?: string[] };
+
+/** Fitted ball flights and table bounces (SCHEMA.md "Ball"); table frame metres: x along 0..2.74 from the near end,
+ * y across 0..1.525. */
+export type BallFlight = {
+  start_frame: number; end_frame: number; kind: "in" | "out" | "other";
+  speed_start: number; speed_end: number; spin_class: Spin; anchors?: string[]; positions_table?: number[][];
+};
+export type BallLanding = { x: number; y: number; frame: number; kind: string };
+export type BallData = { flights: BallFlight[]; landings: BallLanding[]; tracked_fraction?: number };
 
 export type SummaryMetric = { mean: number; sd: number; cv: number; unit: string; label: string };
 
@@ -88,6 +102,8 @@ export type Result = {
   scene?: { table?: TableScene | null };
   /** optional 3D ball positions, sorted by time */
   ball3d?: { t: number; p: number[] }[];
+  /** optional ball flights, bounces and tracking share (experimental) */
+  ball?: BallData;
   /** wall seconds per pipeline stage (not shown in the UI) */
   timings?: Record<string, number>;
   camera: { focal_px: number; focal_source: "default" | "user" | "calibrated"; pitch_deg: number };

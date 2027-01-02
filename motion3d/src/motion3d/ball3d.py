@@ -97,7 +97,8 @@ def backproject_depth(uv: np.ndarray, depth: float, cal) -> np.ndarray:
 def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bounce_start: bool = False,
                spin: bool = True, sigma_px: float = 2.0, depth_guess: float | None = None,
                anchor_start: np.ndarray | None = None, anchor_end: np.ndarray | None = None,
-               anchor_sd_m: float = 0.06, over_net: str | None = None) -> dict:
+               anchor_sd_m: float = 0.06, over_net: str | None = None,
+               size_depth: np.ndarray | None = None, size_sd_log: float = 0.15) -> dict:
     """Fit one flight (no bounce or hit inside). t (s), uv (N x 2 px). bounce_end / bounce_start: the flight
     ends / starts on the table top (z = 0 there, a soft constraint). Returns p0, v0 (table frame, at t[0]),
     spin_rps vector, speeds at both ends, rms_px, topspin/backspin class with a confidence.
@@ -106,9 +107,11 @@ def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bou
     distance. So the fit is anchored by points known in 3D: a bounce on the table (its pixel ray meets the
     table plane z = 0, a full 3D point), and/or where the racket met the ball (anchor_start / anchor_end, e.g.
     the racket head from the 3D skeleton, +- anchor_sd_m).
-    over_net: "before" (an incoming ball: followed back in time it must have crossed the net, 0-50 cm above the
-    table) or "after" (an outgoing ball must cross it later). A physical constraint on the depth when the
-    tracked part of the flight is short."""
+    over_net: "before" (an incoming ball: followed back in time it must have bounced on the player's half of
+    the table) or "after" (an outgoing ball must cross the net 3-50 cm above the table later). A physical constraint on the depth when the
+    tracked part of the flight is short.
+    size_depth (N, camera depth in m from the ball's size in the image, NaN where unknown): a soft, robust cue
+    (±size_sd_log in log depth) that tells near from far along the view direction."""
     t = np.asarray(t, float) - float(t[0])
     uv = np.asarray(uv, float)
     n = len(t)
@@ -168,13 +171,30 @@ def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bou
                 extra.append(P[-1, 2] / 0.01)
             if bounce_start:
                 extra.append(P[0, 2] / 0.01)
+            if size_depth is not None:
+                Zc = P @ cal.R[2] + cal.t[2]
+                ok = np.isfinite(size_depth) & (Zc > 0.1)
+                extra.extend(list(np.where(ok, np.log(np.maximum(Zc, 0.1) / np.where(ok, size_depth, 1.0)), 0.0) / size_sd_log))
             if over_net:
                 tb = -np.linspace(0, 0.7, 29) if over_net == "before" else t[-1] + np.linspace(0, 0.7, 29)
                 Q = _rk_positions(P[0] if over_net == "before" else P[-1], x[3:6] if over_net == "before" else
                                   (P[-1] - P[-2]) / max(t[-1] - t[-2], 1e-3), w, tb - tb[0])
                 xn = 1.37
-                cross = np.nonzero(np.diff(np.sign(Q[:, 0] - xn)))[0]
-                if len(cross):
+                if over_net == "before":  # incoming: followed back in time it bounced on the player's half
+                    cz = np.nonzero(np.diff(np.sign(Q[:, 2])))[0]
+                    if len(cz):
+                        i = cz[0]
+                        a_ = Q[i, 2] / (Q[i, 2] - Q[i + 1, 2] + 1e-12)
+                        xb = Q[i, 0] + a_ * (Q[i + 1, 0] - Q[i, 0])
+                        extra.append(max(0.0, 0.05 - xb) / 0.1 + max(0.0, xb - xn) / 0.1)
+                    else:
+                        extra.append(Q[:, 2].min() / 0.1)
+                    cross = []
+                else:
+                    cross = np.nonzero(np.diff(np.sign(Q[:, 0] - xn)))[0]
+                if over_net == "before":
+                    pass
+                elif len(cross):
                     i = cross[0]
                     a_ = (xn - Q[i, 0]) / (Q[i + 1, 0] - Q[i, 0] + 1e-12)
                     zn = Q[i, 2] + a_ * (Q[i + 1, 2] - Q[i, 2])
@@ -253,6 +273,18 @@ def analyse_flights(ball_res: dict, cal, racket_cam: np.ndarray, fps: float, str
         h = racket_cam[i]
         return None if not np.all(np.isfinite(h)) else _cam_to_table(h, cal)
 
+    # ball size -> depth: Z = k * f * 40 mm / diameter; k (blur widens the streak's minor axis) is calibrated on
+    # this video from the incoming flights whose last detection is at the racket (depth known from the skeleton)
+    ks = []
+    for fl in ball_res.get("flights", []):
+        en = fl.get("end") or {}
+        dm = fl.get("diam_px")
+        if en.get("type") == "hit" and en.get("by") == "player" and dm and len(dm) >= 4:
+            h = head_at(en["frame"])
+            if h is not None:
+                zc = float((h @ cal.R.T + cal.t)[2])
+                ks.append(zc * float(np.median(dm[-3:])) / (cal.focal_px * 0.04))
+    k_size = float(np.median(ks)) if len(ks) >= 3 else None
     for fl in ball_res.get("flights", []):
         fr = np.asarray(fl.get("frames", []), float)
         uv = np.asarray(fl.get("uv", []), float)
@@ -267,11 +299,14 @@ def analyse_flights(ball_res: dict, cal, racket_cam: np.ndarray, fps: float, str
         if a_s is None and a_e is None and not (b_s or b_e):
             continue  # nothing fixes the depth
         t = fr / fps
+        dm = np.asarray(fl.get("diam_px") or [np.nan] * len(fr), float)
+        size_depth = (k_size * cal.focal_px * 0.04 / np.where(dm > 2, dm, np.nan)) if k_size and len(dm) == len(fr) else None
         # a hit or bounce frame just outside the detections: extend the time axis to it via the anchor only
         try:
             r = fit_flight(t, uv, cal, bounce_end=b_e, bounce_start=b_s, anchor_start=a_s if a_s is not None and abs(st["frame"] - fr[0]) < 1.5 else None,
                            anchor_end=a_e if a_e is not None and abs(en["frame"] - fr[-1]) < 1.5 else None,
-                           anchor_sd_m=0.10, over_net="before" if in_hit and not b_s else "after" if out_hit and not b_e else None)
+                           anchor_sd_m=0.10, over_net="before" if in_hit and not b_s else "after" if out_hit and not b_e else None,
+                           size_depth=size_depth)
         except Exception:  # noqa: BLE001
             continue
         if r["rms_px"] > max_rms_px or not (1.0 < r["speed_start"] < 40.0):
@@ -310,4 +345,4 @@ def analyse_flights(ball_res: dict, cal, racket_cam: np.ndarray, fps: float, str
             s.setdefault("ball", {})[key] = {"speed": item["speed_end"] if key == "in" else item["speed_start"],
                                              "spin": item["spin_class"], "anchors": item["anchors"]}
     pts.sort(key=lambda d: d["t"])
-    return {"flights": out_flights, "ball3d": pts, "landings": landings}
+    return {"flights": out_flights, "ball3d": pts, "landings": landings, "size_depth_k": k_size}

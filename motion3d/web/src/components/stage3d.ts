@@ -455,7 +455,7 @@ export function makeTable(t: TableScene): THREE.Group {
 }
 
 export function makeBall(): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffd54a, emissive: 0x7a5a00 }));
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x9aa3ad }));
   m.castShadow = true;
   return m;
 }

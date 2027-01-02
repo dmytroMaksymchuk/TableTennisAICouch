@@ -7,6 +7,7 @@ import { extrapolateTime, poseAt, timeToFramePos } from "../util/interp";
 import { frameToTime, playingHandIndex, poseAtRel, trailRange } from "../util/logic";
 import type { Ghost } from "../util/ghost";
 import { partsFor } from "../util/tips";
+import { ballAt, ballTrail } from "../util/ball";
 import { Bar, BodyRig, COL_GHOST, COL_TINT, FootDiscs, Stage, Trail, makeBall, makeBlade, makeTable, tableCentre, type Box, type ViewPreset } from "./stage3d";
 
 export function strokeBox(result: Result, stroke: Stroke | null): Box {
@@ -81,9 +82,9 @@ export function Scene3D({ result, clock, stroke, view = "persp", area = null, gh
     const blade = blades ? makeBlade() : null;
     const ballPath = result.ball3d;
     const ball = ballPath?.length ? makeBall() : null;
-    const ballTrail = ball ? new Trail(60, 0xffd54a, 0.012) : null;
+    const ballLine = ball ? new Trail(60, 0xf4f7fb, 0.011) : null;
     stage.scene.add(body.group, ghostRig.group, feet.group, handTrail.mesh, ghostTrail.mesh, hipBar.mesh, shoulderBar.mesh, contactDot);
-    for (const o of [blade, ball, ballTrail?.mesh]) if (o) stage.scene.add(o);
+    for (const o of [blade, ball, ballLine?.mesh]) if (o) stage.scene.add(o);
 
     const hi = playingHandIndex(joints, hand);
     const { fps, n_frames } = result.video;
@@ -146,11 +147,10 @@ export function Scene3D({ result, clock, stroke, view = "persp", area = null, gh
         }
       }
       if (ball) {
-        const recent = ballPath!.filter((q) => q.t <= t && q.t > t - 0.25);
-        const last = recent[recent.length - 1];
-        ball.visible = !!last && t - last.t < 0.06;
-        if (ball.visible) ball.position.fromArray(last.p);
-        ballTrail!.set(recent.map((q) => q.p), stage.camera);
+        const now = ballAt(ballPath, t);
+        ball.visible = !!now;
+        if (now) ball.position.fromArray(now);
+        ballLine!.set(ballTrail(ballPath, t, 0.3), stage.camera);
       }
       stage.render();
     };

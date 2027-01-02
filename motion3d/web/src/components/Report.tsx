@@ -7,6 +7,7 @@ import { mainType, speedKey, strokeLoopWindow } from "../util/insights";
 import { jobHref } from "../util/router";
 import { shortTitle } from "../util/tips";
 import { coachType, exampleStroke, MetricGauge, Refilm, useGhost } from "./common";
+import { BallSpeedCard } from "./BallChips";
 import { Gauge } from "./Gauge";
 import { Scene3D } from "./Scene3D";
 
@@ -83,6 +84,7 @@ export function Report({ jobId, result, cmp, cmpError, motion }: { jobId: string
         </section>
       )}
       {!blocked && <SpeedCard cmp={cmp} />}
+      <BallSpeedCard strokes={result.strokes} />
       </div>
       <StrokeBars jobId={jobId} result={result} best={ct?.d.strokes.best?.id} type={type} tip={focus?.area} />
 

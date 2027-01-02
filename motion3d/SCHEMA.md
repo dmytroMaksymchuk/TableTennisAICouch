@@ -276,6 +276,21 @@ type CoachItem = {
 
 - `Stroke.ball_contact_frame` is used for the "Contact" snapshot and the t = 0 of the per-stroke chart; the app falls back to `frames.contact` when it is missing.
 - `Result.racket?: { tracked: boolean; head_offset_m?: number }` is read if present (not required).
+- Ball (all optional, experimental): `Result.ball?: {flights: {start_frame, end_frame, kind: "in"|"out"|"other", speed_start,
+  speed_end, spin_class: "topspin"|"backspin"|"unclear", anchors, positions_table}[], landings: {x, y, frame, kind}[],
+  tracked_fraction}` (table frame metres: x along 0..2.74 from the near end, y across 0..1.525 from the camera side);
+  per stroke `ball?: {in?: {speed, spin}, out?: {speed, spin}}` and metrics `ball_speed_in` / `ball_speed_out` (m/s, value may
+  be null). The app reads `stroke.ball` first and falls back to the metrics; spin is shown only when not "unclear".
+- 3D ball: samples of `ball3d` more than 0.07 s apart are treated as different flights (no line or interpolation across);
+  the replay draws the samples of the current flight from the last 0.3 s as a fading trail and a white ball at the
+  interpolated position (held 30 ms after the last sample, then hidden).
+- Report: the incoming-ball-speed strip shows only when >= 3 strokes have one.
+- Match screen (`#/jobs/{id}/match`): active time = union of `rallies` (overlaps merged), dead = duration minus active; a
+  stroke belongs to a rally when its rounded `ball_contact_frame` (else `frames.contact`) time is inside `[start, end]`.
+  The top-down table shows `ball.landings` (coloured by `kind`) when there are any, else, with `scene.table`, where the
+  player stood at each contact: x = -`distance_behind_table`, y = `position_across_table` (so `position_across_table` is
+  taken as measured from the camera-side edge, the same origin as landings' y); points more than 3 m behind the end line,
+  past the net, or 1.2 m beside the table are dropped as misdetections. Without landings or a table the diagram is hidden.
 - The upload screen maps `Job.stage` to steps by keyword: "Converting video" → prepare, "Finding the body…" → pose, "Fitting 3D skeleton" → 3D, "Measuring motion" / "Tracking the racket…" → measure. Keep these words (or add a `step` index) when renaming stages.
 
 ## Stroke metrics for coaching (added 2027-01-01)

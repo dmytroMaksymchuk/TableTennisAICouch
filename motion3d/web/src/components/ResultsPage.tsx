@@ -9,11 +9,12 @@ import { DataDrawer } from "./DataDrawer";
 import { ProcessingCard } from "./HomePage";
 import { qualityItems, qualityLevel } from "./Panels";
 import { Replay } from "./Replay";
+import { Match } from "./Match";
 import { Report } from "./Report";
 import { TableTap } from "./TableTap";
 
-export type Screen = "report" | "replay" | "data" | "table";
-export const screenOf = (t?: string): Screen => (t === "replay" ? "replay" : t === "table" ? "table" : t === "data" || t === "details" || t === "compare" ? "data" : "report");
+export type Screen = "report" | "replay" | "data" | "table" | "match";
+export const screenOf = (t?: string): Screen => (t === "replay" ? "replay" : t === "match" ? "match" : t === "table" ? "table" : t === "data" || t === "details" || t === "compare" ? "data" : "report");
 
 export function ResultsPage({ id, tab, query }: { id: string; tab?: string; query?: Record<string, string> }) {
   const [job, setJob] = useState<Job | null>(null);
@@ -88,19 +89,26 @@ function Results({ job, result, screen, tab, query, onRequeued }: { job: Job; re
   const q = qualityLevel(result.quality);
   const qTitle = qualityItems(result.quality).map((i) => `${i.label} ${i.value}`).join(" · ");
   const title = (job.label || job.id).split(/[,(]| - /)[0].trim();
+  const sub = screen === "replay" || screen === "match";
 
   return (
     <div className={`results screen-${screen}`}>
       <header className="rhead">
-        <a href={screen === "replay" ? jobHref(job.id) : "#/"} className="btn-pill" aria-label={screen === "replay" ? "Back to report" : "Back to your videos"}>‹</a>
+        <a href={sub ? jobHref(job.id) : "#/"} className="btn-pill" aria-label={sub ? "Back to report" : "Back to your videos"}>‹</a>
         <span className="rtitle" title={job.label}>{title}</span>
         <a className={`q q-${q}`} href={jobHref(job.id, "data")} title={`Measurement quality: ${qTitle}`}><i />{Q_WORD[q]}</a>
         {canMark && !result.scene?.table && <a className="btn-pill" href={jobHref(job.id, "table")} title="No table found: mark it by hand">+ Table</a>}
+        <nav className="seg-pill" aria-label="View">
+          <a className={screen === "report" || screen === "data" ? "on" : ""} href={jobHref(job.id)}>Strokes</a>
+          <a className={screen === "match" ? "on" : ""} href={jobHref(job.id, "match")}>Match</a>
+        </nav>
         <a className="btn-pill" href={jobHref(job.id, "data")}>Data</a>
       </header>
 
       {screen === "table" && canMark ? (
         <TableTap jobId={job.id} src={background!} width={result.video.width} height={result.video.height} onDone={onRequeued} />
+      ) : screen === "match" ? (
+        <Match jobId={job.id} result={result} />
       ) : screen === "replay" ? (
         <Replay jobId={job.id} result={result} cmp={cmp} query={query} motion={motion} ghostOptions={ghostOptions} ghostId={ghostId} setGhostId={setGhostId} />
       ) : (

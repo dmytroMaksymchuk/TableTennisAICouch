@@ -9,6 +9,7 @@ import { frameToTime, strokeAtFrame, timeToFrame } from "../util/logic";
 import { skipTarget } from "../util/rallies";
 import { jobHref } from "../util/router";
 import { phaseFor, shortTitle } from "../util/tips";
+import { BallChips } from "./BallChips";
 import { RallyBar } from "./RallyBar";
 import { coachType, exampleStroke, MetricGauge, strokeState, useGhost } from "./common";
 import { Scene3D } from "./Scene3D";
@@ -118,6 +119,7 @@ export function Replay({ jobId, result, cmp, query, motion, ghostOptions, ghostI
           {items.map((i) => (
             <button key={i.id} className={`btn-pill tip${i.area === area ? " on" : ""}`} onClick={() => setTipArea(i.area)} aria-pressed={i.area === area}>{shortTitle(i)}</button>
           ))}
+          <BallChips stroke={stroke} />
         </div>
         <div className="stage-bottom">
           <div className="seg-pill" role="radiogroup" aria-label="Camera">

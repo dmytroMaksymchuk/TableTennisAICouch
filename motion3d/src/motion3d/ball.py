@@ -1000,7 +1000,8 @@ def _assemble(cands, n, fps, d0, W, H, p: Params, kp, sc, hand):
             "v_start": [round(float(v), 2) for v in _deriv(model, ti[0])],
             "v_end": [round(float(v), 2) for v in _deriv(model, ti[-1])],
             "streak_px": round(float(np.median(streak)), 2), "diam_px": round(float(np.median(diam)), 2),
-            "det": [(int(q[0]), round(float(cands[q[0]][q[1], 0]), 2), round(float(cands[q[0]][q[1], 1]), 2))
+            "det": [(int(q[0]), round(float(cands[q[0]][q[1], 0]), 2), round(float(cands[q[0]][q[1], 1]), 2),
+                     round(float(cands[q[0]][q[1], 4]), 2))
                     for q, ok in zip(spts, inl) if ok],
             "_model": model,
         })
@@ -1190,6 +1191,7 @@ def _flights(seg_out, events, hxy, n):
             "segment": s["id"], "start_frame": s["start"], "end_frame": s["end"], "conf": s["conf"],
             "primary": s["primary"], "rms_px": s["rms_px"],
             "frames": [d[0] for d in s["det"]], "uv": [[d[1], d[2]] for d in s["det"]],
+            "diam_px": [d[3] for d in s["det"]],   # ball diameter (streak minor axis) per detection
             "start": st, "end": en,
             "starts_at_hit": bool(st and st["type"] == "hit"),
             "ends_at_bounce": bool(en and en["type"] == "bounce"),
