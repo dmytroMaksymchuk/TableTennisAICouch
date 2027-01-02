@@ -65,12 +65,24 @@ export type Quality = {
 export type Vec3 = number[]; // [x, y, z]
 export type Pose = Vec3[]; // J x 3
 
+/** Table found by the pipeline (SCHEMA.md "Table"): `origin` = near-left top corner (world metres, floor y = 0),
+ * `x_axis` = long side, `z_axis` = across, away from the camera, `size` = [length, width, height]. */
+export type TableScene = {
+  origin: number[]; x_axis: number[]; z_axis: number[];
+  size?: number[]; net_height?: number; foot_offset_m?: number[]; method?: string; camera_height_m?: number; source?: string;
+};
+export type Blade = { center: number[]; normal: number[] };
+
 export type Result = {
   version: 1;
   job_id: string;
   video: { fps: number; width: number; height: number; n_frames: number; duration_s: number };
   subject: { height_m: number; handedness: "right" | "left"; handedness_source: "auto" | "user" };
-  racket?: { tracked: boolean; head_offset_m?: number };
+  racket?: { tracked: boolean; head_offset_m?: number; blade?: (Blade | null)[] };
+  /** optional scene geometry in the world frame (SCHEMA.md "Scene, ball and racket") */
+  scene?: { table?: TableScene | null };
+  /** optional 3D ball positions, sorted by time */
+  ball3d?: { t: number; p: number[] }[];
   /** wall seconds per pipeline stage (not shown in the UI) */
   timings?: Record<string, number>;
   camera: { focal_px: number; focal_source: "default" | "user" | "calibrated"; pitch_deg: number };

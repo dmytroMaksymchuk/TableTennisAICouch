@@ -2,12 +2,16 @@
 // server (the backend does not need an SPA fallback), and keeps ?mock=1 in location.search.
 import { useEffect, useState } from "react";
 
-export type Route = { name: "home" } | { name: "job"; id: string; tab?: string };
+export type Route = { name: "home" } | { name: "job"; id: string; tab?: string; query?: Record<string, string> };
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#/, "");
   const m = h.match(/^\/jobs\/([^/?]+)(?:\/([a-z]+))?/);
-  if (m) return { name: "job", id: decodeURIComponent(m[1]), tab: m[2] };
+  if (m) {
+    const q = h.indexOf("?");
+    const query = q >= 0 ? Object.fromEntries(new URLSearchParams(h.slice(q + 1))) : undefined;
+    return { name: "job", id: decodeURIComponent(m[1]), tab: m[2], ...(query ? { query } : {}) };
+  }
   return { name: "home" };
 }
 

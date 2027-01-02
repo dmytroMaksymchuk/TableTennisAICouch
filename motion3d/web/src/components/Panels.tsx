@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { Quality, Result, Stroke, Summary } from "../types";
 import { fmtMetric } from "../util/logic";
-import { typeColor } from "./Timeline";
+
+const TYPE_COLORS: Record<string, string> = { forehand: "#2dd4bf", backhand: "#a78bfa", unknown: "#94a3b8" };
+const typeColor = (t: string) => TYPE_COLORS[t] ?? TYPE_COLORS.unknown;
 
 const PREFERRED = ["peak_hand_speed", "peak_racket_speed", "trunk_rotation", "elbow_angle_contact", "max_x_factor", "elbow_contact", "hand_speed_contact"];
 

@@ -158,9 +158,13 @@ def face_mask(shape, kp: np.ndarray, sc: np.ndarray, x0: int, y0: int, ppm: floa
 
 
 def detect_frame(fc: FrameCache, t: int, kp: np.ndarray, sc: np.ndarray, side: dict, ppm: float,
-                 hand_ref: np.ndarray | None = None, prev_xy: np.ndarray | None = None, debug: bool = False):
+                 hand_ref: np.ndarray | None = None, prev_xy: np.ndarray | None = None, debug: bool = False,
+                 contours: bool = False):
     """Candidates for the racket head in frame t. hand_ref: hand position px (e.g. the 3D fit reprojected);
-    falls back to the median of the 2D hand keypoints."""
+    falls back to the median of the 2D hand keypoints.
+    contours=True adds to each candidate "contour" (K,2 full-image px, outline of the colour & moving blob) and
+    "contour_color" (outline of the colour-only blob that contains it, None when that blob is implausibly large,
+    e.g. a red floor); used by blade.py for the ellipse fit. Outputs are otherwise unchanged."""
     img = fc.get(t)
     H, W = img.shape[:2]
     hand = kp[side["hand"]]
@@ -189,6 +193,9 @@ def detect_frame(fc: FrameCache, t: int, kp: np.ndarray, sc: np.ndarray, side: d
         m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
         masks[kind] = m
         n, lab, stats, cents = cv2.connectedComponentsWithStats(m)
+        if contours:
+            mc = cv2.morphologyEx(cmap & notface, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+            nc, labc, statc, _ = cv2.connectedComponentsWithStats(mc)
         for i in range(1, n):
             area = stats[i, cv2.CC_STAT_AREA]
             if area < min_area:
@@ -201,6 +208,15 @@ def detect_frame(fc: FrameCache, t: int, kp: np.ndarray, sc: np.ndarray, side: d
                 s *= np.exp(-max(np.linalg.norm(cents[i] - pref) / ppm - 0.3, 0) / 0.15)
             cands.append({"kind": kind, "s": s, "area": float(area), "d": d,  # centroid = mean of the pixels
                           "xy": np.array([cents[i][0] + x0, cents[i][1] + y0])})
+            if contours:
+                cands[-1]["contour"] = _outline(lab == i, x0, y0)
+                cands[-1]["contour_color"] = None
+                ids, cnt = np.unique(labc[lab == i], return_counts=True)
+                cnt, ids = cnt[ids > 0], ids[ids > 0]
+                if len(ids):
+                    j = int(ids[cnt.argmax()])
+                    if statc[j, cv2.CC_STAT_AREA] <= min(2.0 * full, 2.5 * area):
+                        cands[-1]["contour_color"] = _outline(labc == j, x0, y0)
     cands.sort(key=lambda c: -c["s"])
     out = {"xy": np.array([np.nan, np.nan]), "conf": 0.0, "area": 0.0, "kind": "", "box": (x0, y0, x1, y1), "cands": cands}
     if cands:
@@ -212,8 +228,17 @@ def detect_frame(fc: FrameCache, t: int, kp: np.ndarray, sc: np.ndarray, side: d
     return out
 
 
+def _outline(m: np.ndarray, x0: int, y0: int) -> np.ndarray:
+    """Largest outer contour of a boolean mask, as (K,2) float full-image px."""
+    cs, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not cs:
+        return np.zeros((0, 2))
+    c = max(cs, key=cv2.contourArea)
+    return c[:, 0, :].astype(float) + [x0, y0]
+
+
 def detect(video: str, kp2d: np.ndarray, score: np.ndarray, frames, hand: str = "right", debug: bool = False,
-           hand_ref: np.ndarray | None = None, fc: FrameCache | None = None):
+           hand_ref: np.ndarray | None = None, fc: FrameCache | None = None, contours: bool = False):
     side = R_HAND if hand == "right" else L_HAND
     ppm = px_per_m(kp2d, score, side)
     fc = fc or FrameCache(video)
@@ -224,7 +249,8 @@ def detect(video: str, kp2d: np.ndarray, score: np.ndarray, frames, hand: str = 
         fc.get(t)
     res = []
     for t in frames:
-        r = detect_frame(fc, t, kp2d[t], score[t], side, ppm, None if hand_ref is None else hand_ref[t], None, debug)
+        r = detect_frame(fc, t, kp2d[t], score[t], side, ppm, None if hand_ref is None else hand_ref[t], None, debug,
+                         contours=contours)
         r["t"] = t
         res.append(r)
     return res, ppm

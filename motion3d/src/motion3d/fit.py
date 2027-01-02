@@ -199,7 +199,7 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         w_depth: float = 3.0, learn_depth_scale: bool = False, w_smooth: float = 0.5, w_pz: float = 0.5,
         floor: str = "blend", up_cam: np.ndarray | None = None,
         floor_plane_cam: tuple[np.ndarray, float] | None = None, w_floor: float = 0.0,
-        child_depth_hz: float = 4.0) -> Fit3D:
+        child_depth_hz: float = 4.0, occ_smooth: float = 30.0, w_contact: float = 3.0) -> Fit3D:
     """up_cam / floor_plane_cam (optional, e.g. from a table calibration, eval/table/): world up as a camera-frame
     unit vector, or the floor plane (n, d) with n . X + d = 0 in camera metres (n = up). Either replaces the
     feet-based floor direction; floor_plane_cam also fixes the floor height (only meaningful when the metric
@@ -207,7 +207,11 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
     w_floor > 0 (with floor_plane_cam): extra loss pulling the lowest foot point of every frame onto that floor
     (3 cm above it, sigma 2 cm), which makes the absolute distance observable without the height prior.
     child_depth_hz: low-pass (Hz) for the depth offsets of hands, feet and ears relative to their parent joint
-    (see smooth_child_depth); 0 keeps the raw per-frame offsets."""
+    (see smooth_child_depth); 0 keeps the raw per-frame offsets.
+    occ_smooth: extra smoothness for joints the 2D detector is unsure about (weight 1 + occ_smooth * (1 - conf)^2),
+    so hidden joints follow a smooth path instead of the detector's noise.
+    w_contact: weight of the planted-foot loss: foot points that stand still in the image (foot_contacts) keep
+    the same 3D position from frame to frame."""
     import torch
 
     F = len(track.valid)
@@ -283,6 +287,16 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
 
     # px-equivalent of 1 m at the subject: f / depth
     px_per_m = float(f / np.median(zr[valid]))
+    # hands blur at contact (low confidence exactly when they are fastest): keep their extra smoothing small
+    occ_j = np.full(S.J, occ_smooth)
+    for n in S.JOINTS:
+        if "wrist" in n or "hand" in n:
+            occ_j[S.IDX[n]] = 0.1 * occ_smooth
+    ws_t = tt(1.0 + occ_j[None] * (1.0 - w2d) ** 2)[1:-1]
+    contact = foot_contacts(kp, sc, valid, track.fps, px_per_m) if w_contact > 0 else None
+    if contact is not None:
+        c_idx = torch.tensor([S.IDX[n] for n in FOOT_POINTS], device=dev)
+        c_mask = tt(contact[1:] & contact[:-1])
     sigma_px = 3.0
     dt = 1.0 / track.fps
 
@@ -312,7 +326,11 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         l_scale = ((chain_len - target_chain) / (0.01 * height_m)) ** 2
 
         acc = (P[2:] - 2 * P[1:-1] + P[:-2]) / dt ** 2  # m/s^2
-        l_smooth = ((acc / 150.0) ** 2).mean()
+        l_smooth = ((acc / 150.0) ** 2 * ws_t[..., None]).mean()
+        l_contact = torch.zeros((), device=dev)
+        if contact is not None:
+            dv = torch.linalg.norm(P[1:, c_idx] - P[:-1, c_idx], dim=-1) * px_per_m / 1.0  # px per frame
+            l_contact = (c_mask * dv ** 2).sum() / c_mask.sum().clamp(min=1)
         # pelvis depth drifts are the least observable: smooth them more
         pz = pel_z
         l_pz = ((((pz[2:] - 2 * pz[1:-1] + pz[:-2]) / dt ** 2) / 20.0) ** 2).mean()
@@ -323,7 +341,7 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
             fh = P[:, feet_i] @ fn_t + float(floor_plane_cam[1])      # height of foot points above the floor
             r_f = (fh.min(dim=1).values - 0.03) / 0.02
             l_floor = (torch.where(r_f.abs() < 1, 0.5 * r_f ** 2, r_f.abs() - 0.5) * valid_t).sum() / valid_t.sum().clamp(min=1)
-        loss = l_reproj + w_depth * l_depth + 2.0 * l_bone + l_sym + 0.2 * l_prior + l_scale + w_smooth * l_smooth + w_pz * l_pz + l_dscale + w_floor * l_floor
+        loss = l_reproj + w_depth * l_depth + 2.0 * l_bone + l_sym + 0.2 * l_prior + l_scale + w_smooth * l_smooth + w_pz * l_pz + l_dscale + w_floor * l_floor + w_contact * l_contact
         loss.backward()
         opt.step()
         sched.step()
@@ -358,6 +376,27 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         raw_bone_cv=raw_cv, depth_scale=float(np.exp(log_dscale.item())), depth_rel=dz,
         kp2d_display=smooth_2d_display(kp, sc, valid, track.fps, px_per_m),
     )
+
+
+FOOT_POINTS = ("l_heel", "l_bigtoe", "l_ankle", "r_heel", "r_bigtoe", "r_ankle")
+
+
+def foot_contacts(kp: np.ndarray, sc: np.ndarray, valid: np.ndarray, fps: float, px_per_m: float,
+                  v_max: float = 0.25, min_s: float = 0.08) -> np.ndarray:
+    """F x 6 bool: foot points (FOOT_POINTS) planted on the floor. The camera is static, so a planted foot
+    stands still in the image: 2D speed (median-filtered) under v_max m/s for at least min_s seconds, with a
+    confident detection. Heel, toe and ankle of one foot share the foot's decision per point."""
+    from scipy.ndimage import median_filter, binary_opening
+    F = len(kp)
+    out = np.zeros((F, len(FOOT_POINTS)), bool)
+    k = max(3, int(round(0.05 * fps)) | 1)
+    for j, n in enumerate(FOOT_POINTS):
+        i = S.IDX[n]
+        x = median_filter(kp[:, i], size=(k, 1), mode="nearest")
+        v = np.linalg.norm(np.gradient(x, axis=0), axis=-1) * fps / px_per_m
+        ok = (v < v_max) & (sc[:, i] > 0.4) & valid
+        out[:, j] = binary_opening(ok, structure=np.ones(max(2, int(round(min_s * fps)))))
+    return out
 
 
 # ---------------------------------------------------------------- world frame

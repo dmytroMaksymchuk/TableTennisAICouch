@@ -22,6 +22,8 @@ METRIC_INFO: dict[str, tuple[str, str, str]] = {
     "peak_hand_speed": ("Peak hand speed", "m/s", "Fastest speed of the playing hand (knuckles) in the swing; racket speed is higher."),
     "peak_racket_speed": ("Peak racket speed", "m/s", "Fastest speed of the racket head near contact, from tracking the blade in the video (experimental; shown only when the blade was seen in most frames before contact)."),
     "racket_detected_fraction": ("Racket seen before contact", "", "Share of the 6 frames up to contact where the blade was found in the video (1 = all)."),
+    "distance_behind_table": ("Distance behind the table", "m", "How far behind the nearer end line your hips are at contact (table found in the video)."),
+    "position_across_table": ("Position across the table", "m", "Where your hips are across the table width at contact, from the side nearest the camera."),
     "peak_hand_accel": ("Peak hand acceleration", "m/s²", "Largest acceleration of the playing hand during the forward swing."),
     "backswing_time": ("Backswing time", "s", "From the hand starting back to the hand turning forward."),
     "forward_swing_time": ("Forward swing time", "s", "From the end of the backswing to contact (peak hand speed)."),

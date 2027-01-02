@@ -12,10 +12,9 @@ export function App() {
           <span className="brand-dot" aria-hidden />
           motion3d
         </a>
-        <span className="brand-sub">single-camera 3D stroke analysis</span>
         {MOCK && <span className="chip chip-warn" title="Data is synthetic; no backend is used">mock data</span>}
       </header>
-      <main>{route.name === "job" ? <ResultsPage key={route.id} id={route.id} tab={route.tab} /> : <HomePage />}</main>
+      <main>{route.name === "job" ? <ResultsPage key={route.id} id={route.id} tab={route.tab} query={route.query} /> : <HomePage />}</main>
     </div>
   );
 }

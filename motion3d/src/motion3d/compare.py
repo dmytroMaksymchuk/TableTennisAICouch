@@ -59,7 +59,7 @@ def compare(result: dict, ref: Reference, job_dir: Path | None = None, rules: li
         for k, m in d["metrics"].items():
             if k not in rs:
                 continue
-            uncs = [s["metrics"][k]["uncertainty"] for s in strokes if s["type"] == typ and s["metrics"][k]["uncertainty"] is not None]
+            uncs = [s["metrics"][k]["uncertainty"] for s in strokes if s["type"] == typ and s["metrics"].get(k, {}).get("uncertainty") is not None]
             # uncertainty of a mean of n strokes: systematic part dominates, so do not divide by sqrt(n)
             u = float(np.median(uncs)) if uncs else None
             rows.append(_row(k, m["label"], m["unit"], m["mean"], u, rs[k], rs[k].source))

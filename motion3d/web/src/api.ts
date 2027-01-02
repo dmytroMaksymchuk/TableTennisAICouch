@@ -45,6 +45,11 @@ const realApi = {
       xhr.send(fd);
     }),
   deleteJob: (id: string) => req<{ ok: true }>(`/api/jobs/${enc(id)}`, { method: "DELETE" }),
+  backgroundUrl: (id: string): string | null => `/api/jobs/${enc(id)}/background.jpg`,
+  setTable: (id: string, corners: number[][]) =>
+    req<{ ok: true }>(`/api/jobs/${enc(id)}/table`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ corners }),
+    }),
   getResult: (id: string) => req<Result>(`/api/jobs/${enc(id)}/result`),
   videoUrl: (id: string): string | null => `/api/jobs/${enc(id)}/video`,
   listReferences: () => req<Reference[]>("/api/references"),

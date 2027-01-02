@@ -2,11 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import type { CompareRow, Comparison, Reference, Result } from "../types";
 import { CoachView } from "./coach/CoachView";
-import { defaultRefId } from "./coach/TopTips";
+import { defaultRefId } from "../util/coachData";
 import { fmtMetric, playingHandIndex, poseAtRel } from "../util/logic";
-import { SkeletonRig, Stage, Trail } from "./stage3d";
+import { BodyRig, COL_GHOST, Stage, Trail, type ViewPreset } from "./stage3d";
 import { TypeChip } from "./Panels";
-import { COLOR_LEFT, COLOR_RIGHT, ViewButtons } from "./Viewer3D";
 
 export function ComparePanel({ result, jobId, onJump, refsVersion }: { result: Result; jobId: string; onJump: (strokeId: number) => void; refsVersion: number }) {
   const [refs, setRefs] = useState<Reference[] | null>(null);
@@ -181,27 +180,30 @@ function GhostView({ cmp, result }: { cmp: Comparison; result: Result }) {
     const el = host.current!;
     let stage: Stage;
     try { stage = new Stage(el); } catch { el.textContent = "WebGL not available."; return; }
-    stage.target.set(0, 0.95, 0);
+    stage.handSign = result.subject.handedness === "left" ? -1 : 1;
+    stage.frame({ min: [-0.8, 0, -0.7], max: [0.8, 1.85, 0.7] }, false);
     stage.setView("side");
     stageRef.current = stage;
-    const rigYou = new SkeletonRig(result.skeleton.joints, result.skeleton.bones, { color: COLOR_RIGHT, leftColor: COLOR_LEFT });
-    const bonesRef = ghost.joints.length === result.skeleton.joints.length ? result.skeleton.bones : remapBones(result.skeleton.joints, result.skeleton.bones, ghost.joints);
-    const rigRef = new SkeletonRig(ghost.joints, bonesRef, { color: 0xe2e8f0, opacity: 0.38, radius: 0.026 });
+    const opts = { height: result.subject.height_m, hand: result.subject.handedness };
+    const rigYou = new BodyRig(result.skeleton.joints, opts);
+    const rigRef = new BodyRig(ghost.joints, { ...opts, ghost: true });
     stage.scene.add(rigYou.group, rigRef.group);
     const hy = playingHandIndex(result.skeleton.joints, result.subject.handedness);
     const hr = playingHandIndex(ghost.joints, result.subject.handedness);
-    const pathYou = new Trail(you.pose3d.length + 1, 0xf97316);
-    const pathRef = new Trail(ghost.pose3d.length + 1, 0xcbd5e1);
-    if (hy >= 0) pathYou.set(you.pose3d.map((p) => p[hy]));
-    if (hr >= 0) pathRef.set(ghost.pose3d.map((p) => p[hr]));
-    stage.scene.add(pathYou.line, pathRef.line);
+    const pathYou = new Trail(you.pose3d.length + 1, 0x2dd4bf);
+    const pathRef = new Trail(ghost.pose3d.length + 1, COL_GHOST, 0.007);
+    stage.scene.add(pathYou.mesh, pathRef.mesh);
+    stage.onFrame = () => {
+      if (hy >= 0) pathYou.set(you.pose3d.map((p) => p[hy]), stage.camera);
+      if (hr >= 0) pathRef.set(ghost.pose3d.map((p) => p[hr]), stage.camera);
+    };
     draw.current = (tt: number) => {
       rigYou.update(poseAtRel(you.t_rel, you.pose3d, tt));
       rigRef.update(poseAtRel(ghost.t_rel, ghost.pose3d, tt));
       rigYou.group.visible = showYouRef.current;
-      pathYou.line.visible = showYouRef.current;
+      pathYou.mesh.visible = showYouRef.current;
       rigRef.group.visible = showRefRef.current;
-      pathRef.line.visible = showRefRef.current;
+      pathRef.mesh.visible = showRefRef.current;
       stage.render();
     };
     draw.current(tRef.current);
@@ -234,7 +236,11 @@ function GhostView({ cmp, result }: { cmp: Comparison; result: Result }) {
       <p className="small muted">Both mean strokes are aligned at ball contact (t = 0), with the pelvis at the origin at contact and the same facing direction. Solid = you, translucent white = {cmp.ref.label}. Lines show the full playing-hand path.</p>
       <div className="viewer3d ghost-viewer">
         <div ref={host} className="viewer3d-canvas" />
-        <ViewButtons onView={(v) => stageRef.current?.setView(v)} />
+        <div className="viewbtns">
+          {(["side", "front", "top", "persp"] as ViewPreset[]).map((v) => (
+            <button key={v} className="btn tiny" onClick={() => stageRef.current?.setView(v)}>{v === "persp" ? "3/4" : v}</button>
+          ))}
+        </div>
         <div className="ghost-time mono">t = {t >= 0 ? "+" : ""}{t.toFixed(2)} s {Math.abs(t) < 0.012 ? "· contact" : t < 0 ? "· before contact" : "· after contact"}</div>
       </div>
       <div className="transport">

@@ -112,6 +112,33 @@ type Quality = {
 };
 ```
 
+### Table, ball and racket (all optional)
+
+The web app draws each of these only when present.
+
+```ts
+type ResultExtras = {
+  scene?: { table?: {              // `scene` is {} when no table was found
+    origin: [number, number, number];  // near-left corner of the table top, world metres (floor y = 0, so y = 0.76)
+    x_axis: [number, number, number];  // unit vector along the long side
+    z_axis: [number, number, number];  // unit vector across the table, away from the camera
+    size: [number, number, number];    // [2.74, 1.525, 0.76] length, width, height
+    net_height: number;                // 0.1525
+    foot_offset_m: [number, number, number];  // horizontal shift applied so planted feet sit where the calibrated floor says
+    method: string; camera_height_m: number; source?: string;
+  } };
+  ball3d?: { t: number; p: [number, number, number] }[];   // sorted by t (video seconds); gaps where unseen
+  racket?: { blade?: ({ center: [number, number, number]; normal: [number, number, number] } | null)[] };  // one per frame
+};
+```
+
+With a table, each stroke also gets the metrics `distance_behind_table` (m, hips behind the nearer end line at
+contact, + = behind) and `position_across_table` (m, from the side nearest the camera).
+
+When no table is found: `GET /api/jobs/{id}/background.jpg` is a still frame with the player removed, in video
+pixel size, and `POST /api/jobs/{id}/table` with json `{corners: [[x, y] x 4]}` (video pixels; table-top corners
+in the order near-left, near-right, far-right, far-left) saves them and re-queues the job.
+
 ### Joints (J = 25)
 
 `nose, l_ear, r_ear, l_shoulder, r_shoulder, l_elbow, r_elbow, l_wrist, r_wrist, l_hip, r_hip, l_knee, r_knee,

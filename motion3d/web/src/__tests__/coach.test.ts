@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultRefId } from "../components/coach/TopTips";
+import { defaultRefId } from "../util/coachData";
 import type { Reference } from "../types";
 
 const ref = (id: string, kind: "literature" | "clip"): Reference => ({ id, label: id, kind, source: "", n_strokes: {}, has_motion: kind === "clip" });

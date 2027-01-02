@@ -128,7 +128,7 @@ def worker(store: Store, device: str) -> None:
             src = next((p for p in jd.glob("source.*")), None)
             store.update(jid, status="running", stage="Starting", progress=0.0, step=1, eta_s=None, error_code=None)
             res = analyse(jd, src, height_m=job["height_m"], handedness=job["handedness"], device=device,
-                          progress=_Progress(store, jid))
+                          progress=_Progress(store, jid), table_corners=job.get("table_corners"))
             store.update(jid, status="done", stage="Done", progress=1.0, step=4, eta_s=0,
                          error_code=None if res["summary"]["n_strokes"] else "no_strokes",
                          timings=res.get("timings"))
@@ -141,6 +141,10 @@ def worker(store: Store, device: str) -> None:
                              error_code=error_code(e), trace=traceback.format_exc()[-2000:])
             except Exception:
                 pass
+
+
+class TableBody(BaseModel):
+    corners: list[list[float]]  # 4 x [x, y] px in video pixels: near-left, near-right, far-right, far-left
 
 
 class RefBody(BaseModel):
@@ -176,6 +180,35 @@ def create_app(data_dir: Path, device: str = "cuda", start_worker: bool = True) 
         (jd / "job.json").write_text(json.dumps(job))
         store.q.put(jid)
         return job
+
+    @app.get("/api/jobs/{jid}/background.jpg")
+    def job_background(jid: str):
+        """Still frame with the player removed (median of frames), for tapping the table corners."""
+        jd = store.path(jid)
+        bg = jd / "background.jpg"
+        if not bg.exists():
+            import cv2
+            from . import table as TB
+            from .pose import PoseTrack
+            vid = jd / "video.mp4"
+            if not vid.exists():
+                raise HTTPException(409, "video not ready")
+            boxes = PoseTrack.load(jd / "pose.npz").bbox if (jd / "pose.npz").exists() else None
+            cv2.imwrite(str(bg), TB.median_background(str(vid), n=60, boxes=boxes), [cv2.IMWRITE_JPEG_QUALITY, 88])
+        return FileResponse(bg, media_type="image/jpeg")
+
+    @app.post("/api/jobs/{jid}/table")
+    def set_table(jid: str, body: TableBody):
+        """Save 4 tapped table-top corners and re-run the analysis (the pose step is cached, ~1 min)."""
+        c = body.corners
+        if len(c) != 4 or any(len(q) != 2 for q in c):
+            raise HTTPException(400, "need 4 corners [x, y]")
+        job = store.get(jid)
+        if job.get("status") in ("queued", "running"):
+            raise HTTPException(409, "job is busy")
+        store.update(jid, table_corners=c, status="queued", stage="Waiting", progress=0.0)
+        store.q.put(jid)
+        return {"ok": True}
 
     @app.get("/api/jobs")
     def list_jobs():

@@ -63,7 +63,8 @@ def write_result(job_dir: Path, result: dict) -> None:
 
 def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, handedness: str = "auto",
             focal_px: float | None = None, progress: Progress | None = None, device: str = "cuda",
-            fit_iters: int = 1500, depth_source: str = "motionbert", racket: bool = True) -> dict:
+            fit_iters: int = 1500, depth_source: str = "motionbert", racket: bool = True,
+            table_corners: list | None = None) -> dict:
     prog = progress or (lambda s, p: None)
     timings: dict[str, float] = {}  # wall seconds per stage, saved in result["timings"]
     t_all = t_stage = time.perf_counter()
@@ -101,6 +102,27 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
                            "Steep camera angles or the player leaving the frame cause this: film side-on at hip-chest height "
                            "with the whole body in view.")
     fps = track.fps
+    # table: camera calibration from the table, placed in the world frame relative to the planted feet
+    prog("Finding the table", 0.905)
+    scene: dict = {}
+    try:
+        from . import table as TB
+        px_m = fitres.focal_px / float(np.median(fitres.joints_cam[fitres.valid][:, S.IDX["l_hip"], 2]))
+        if table_corners:
+            cal = TB.calib_from_corners(np.asarray(table_corners, float), track.width, track.height, focal_px=None)
+            tinfo = {"method": "user_corners"}
+        else:
+            cal, tinfo = TB.calibrate(vid, track, fitres.focal_px)
+        if cal is not None and TB.plausible(cal):
+            con = FT.foot_contacts(fitres.kp2d, fitres.score, fitres.valid, fps, px_m)
+            scene["table"] = TB.scene_table(cal, fitres.joints_cam, fitres.kp2d, fitres.score, fitres.valid, fitres.R_world,
+                                            fitres.origin_cam, fps, fitres.focal_px, track.width, track.height, con, FT.FOOT_POINTS)
+            scene["table"]["source"] = tinfo.get("method")
+        else:
+            log.info("table not found: %s", {k: v for k, v in tinfo.items() if k != "mc"})
+    except Exception as e:  # never fail the analysis because of the table
+        log.warning("table calibration failed: %s", e)
+    lap("table")
     P_raw = fitres.joints_world
     valid = fitres.valid
 
@@ -160,6 +182,17 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
                                "value": round(float(val), 4) if val is not None and np.isfinite(val) else None,
                                "uncertainty": metric_uncertainty(k, val)}
 
+    if "table" in scene:  # where the player stands relative to the table at contact (pelvis, table frame)
+        from . import table as TB
+        pel = TB.to_table_frame(0.5 * (P[:, S.IDX["l_hip"]] + P[:, S.IDX["r_hip"]]), scene["table"])
+        for s in strokes:
+            c = int(s["frames"]["contact"])
+            L = scene["table"]["size"][0]
+            x = float(pel[c, 0]); behind = -x if x < L / 2 else x - L  # behind the nearer end line (+ = behind)
+            for k, val in (("distance_behind_table", behind), ("position_across_table", float(pel[c, 1]))):
+                s["metrics"][k] = {"label": ST.METRIC_INFO[k][0], "unit": ST.METRIC_INFO[k][1], "help": ST.METRIC_INFO[k][2],
+                                   "value": round(val, 4), "uncertainty": metric_uncertainty(k, val)}
+
     # per-stroke trust (0..1): playing-arm keypoint confidence, tracking, racket seen, partial / unusual swings
     arm = [S.WB_INDEX[S.IDX[f"{'r' if hand == 'right' else 'l'}_{j}"]] for j in ("shoulder", "elbow", "wrist", "hand_mid")]
     ST.stroke_quality(strokes, track.score[:, arm].mean(1), valid, fps)
@@ -169,7 +202,7 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         ss = [s for s in strokes if s["type"] == typ]
         mets = {}
         for k in ST.METRIC_INFO:
-            vals = np.array([s["metrics"][k]["value"] for s in ss if s["metrics"][k]["value"] is not None], dtype=float)
+            vals = np.array([s["metrics"][k]["value"] for s in ss if s["metrics"].get(k, {}).get("value") is not None], dtype=float)
             if len(vals) == 0:
                 continue
             mean, sd = float(vals.mean()), float(vals.std(ddof=1)) if len(vals) > 1 else 0.0
@@ -208,6 +241,7 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         "subject": {"height_m": height_m, "handedness": hand, "handedness_source": hand_src},
         "racket": {"tracked": rk is not None, "head_offset_m": round(rk.L, 3) if rk else None},
         "camera": {"focal_px": fitres.focal_px, "focal_source": "user" if focal_px else "default", "pitch_deg": round(fitres.pitch_deg, 1)},
+        "scene": scene,
         "skeleton": {"joints": S.JOINTS, "bones": [list(b) for b in S.DRAW_BONES],
                      "bone_lengths_m": {k: round(v, 3) for k, v in fitres.bone_lengths.items()}},
         "frames": {"t": _r(t, 4), "valid": valid.tolist()},

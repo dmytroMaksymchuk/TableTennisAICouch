@@ -62,6 +62,8 @@ export const mockApi = {
     return delay(resultFor(id), 250);
   },
   videoUrl: (_id: string): string | null => null,
+  backgroundUrl: (_id: string): string | null => null,
+  setTable: (_id: string, _corners: number[][]) => delay({ ok: true as const }),
   listReferences: () => delay(refs),
   makeReference: (id: string, label: string) => {
     const r: Reference = { id: `clip:${id}`, label, kind: "clip", source: `Clip: ${label}`, n_strokes: { forehand: 5, backhand: 2 }, has_motion: true };

@@ -100,6 +100,7 @@ export function fmtMetric(value: number | null | undefined, unit: string, unc: n
 export function decimalsFor(value: number, unit: string): number {
   const a = Math.abs(value);
   if (unit === "s") return 2;
+  if (unit === "ms" || unit === "%") return 0;
   if (unit === "°" || unit === "deg" || unit === "deg/s" || unit === "°/s") return 0;
   if (a >= 100) return 0;
   if (a >= 10) return 1;
