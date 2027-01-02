@@ -173,7 +173,7 @@ l_ankle, r_ankle, l_bigtoe, l_heel, r_bigtoe, r_heel, l_hand_index, l_hand_mid, 
 
 ```ts
 type Reference = {
-  id: string;                    // "lit:elite", "lit:subelite", "lit:national", "pro:tt4d", "clip:<job_id>"
+  id: string;                    // "lit:elite", "lit:subelite", "lit:national", "pro:tt4d", "pro:video", "club:openttgames", "clip:<job_id>"
   label: string;                 // "Published: elite players (lab mocap)"
   kind: "literature" | "clip" | "profile";   // profile = built-in JSON from references/profiles/ (e.g. TT4D pros)
   source: string;                // citation(s) or the clip label
@@ -228,15 +228,26 @@ type Tip = {
   good?: string;                  // what good looks like, with the target
 };
 
-// Coaching (src/motion3d/coaching.py). Targets are built in (published values or coach heuristics, each
-// marked) and overridden per metric by the chosen reference's stats (band = mean ± sd, or its range), so any
-// reference profile (clip, literature, top-player JSON) plugs in. Confidence compares the gap to the target
-// band with our measurement uncertainty (uncertainty.json): gap <= 1× error -> not coached (`watch`),
-// 1-2× -> low (medium if >= 80 % of strokes), > 2× -> medium, high only for measured targets; heuristic /
-// proxy targets are capped at medium.
+// Coaching (src/motion3d/coaching.py, pro ranges in coaching_pro.py). Targets, later wins: built-in (published
+// values or coach heuristics, each marked) < a literature reference's stats < the pro ranges ("pro:video":
+// Fan Zhendong + Ma Long measured by this app, 10th-90th percentile, players weighted equally; only metrics
+// with >= 10 pro strokes) < a clip reference made from a job (built-in profiles rank with literature). Changed in round 6 (ROUND6 D1-D3):
+// ratio = gap / combined uncertainty, combined = sqrt(ours² + the reference's u_ref²) (u_ref = 0 for published
+// numbers); a tip only when ratio > 1.5 (`watch` when 0.5-1.5); 1.5-2× -> low (medium if >= 80 % of strokes),
+// > 2× -> medium, high for measured / pro targets in >= 70 % of strokes; heuristic / proxy capped at medium.
+// At most 3 tips (focus + also together), no two on the same theme or a known conflicting pair. When a stroke
+// type has pro ranges, every tip is against one (consistency findings then go to `watch`).
 type Coaching = {
   version: 1;
   ref_id: string | null;
+  tip_rule?: string;             // the rule above, in one sentence (round 6)
+  pro_ref?: {                    // which pro data the tips use (round 6); null without references/profiles/pro_video.json
+    id: string; label: string; players: string[]; thin_n: number;   // thin_n = 10
+    excluded: { job: string; why: string }[];                        // pro jobs not used, and why
+    by_type: Record<string, { n_strokes: number; thin: boolean;      // thin: fewer than thin_n strokes of this type
+      metrics: Record<string, { lo: number; hi: number; median: number; n: number; thin: boolean; u_ref: number;
+                                per_player: Record<string, { median: number; n: number }> }> }>;
+  } | null;
   headline: string;              // one paragraph: main thing to work on, then, already good
   main_type: string | null;      // stroke type with most strokes
   by_type: Record<string, CoachType>;   // forehand / backhand with >= 3 strokes
@@ -263,11 +274,22 @@ type CoachItem = {
   why?: string;                  // mechanism
   fix?: string; drill?: string; cue?: string; good?: string;
   confidence: "high" | "medium" | "low" | "watch"; confidence_note?: string;
-  evidence_level: "measured" | "heuristic" | "proxy" | "reference";
+  evidence_level: "measured" | "heuristic" | "proxy" | "reference" | "pro";   // "pro" added in round 6
   sources: string[];
+  reason?: string;               // one-line reason (round 6)
+  theme?: string; direction?: string;   // what the tip changes and which way (contradiction guard)
+  tip?: {                        // round 6 tip card: only on focus / also items from a target check
+    metric: string; label: string; unit: string; stroke_type: string;
+    you: number; you_unc: number; combined_unc: number;   // median of your strokes, ± ours, ± combined with the reference
+    ref_lo: number | null; ref_hi: number | null; ref_kind: string; ref_n: number | null; ref_thin: boolean; ref_source: string;
+    gap: number; ratio: number;  // gap outside the range and gap / combined_unc (> 1.5 for every tip)
+    text: string;                // "Forward swing time: you 0.38 s ± 0.06 s (median of 25) vs pros 0.07 s to 0.28 s (...)"
+    reason: string; drill: string;
+  };
   metrics: { metric: string; label: string; unit: string; you: number; you_unc: number | null; display: string;
              display_unc: string | null; target_lo: number | null; target_hi: number | null; target_text: string | null;
-             target_kind: string | null; target_source: string | null; target_note: string | null; share_outside: number | null }[];
+             target_kind: string | null; target_source: string | null; target_note: string | null; share_outside: number | null;
+             target_n?: number | null; target_thin?: boolean | null; target_unc?: number | null }[];   // round 6: pro strokes behind the target, its ±
   stroke_ids?: number[]; score?: number; priority?: "high" | "medium" | "low";
 };
 ```

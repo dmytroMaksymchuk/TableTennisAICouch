@@ -156,3 +156,28 @@ Result: 10 forehand and 7 backhand metrics.
   - `Reference.kind` can now be `"profile"`; the panel shows such profiles as "Clip with 3D motion", which is fine for `pro:tt4d`;
   - optional `licence`/`note` could be shown under the selector (SCHEMA.md updated).
 - More pro data: the full TT4D set (57 GB) or a per-file subset would lift the counts to thousands, backhands included. That needs the user's approval.
+
+## Round 6 (D): pro reference ranges measured by this app, tip rule
+
+Built by `eval/pros/build_pro_ranges.py` (code: `src/motion3d/coaching_pro.py`) →
+`references/profiles/pro_video.json` (`pro:video`) and `references/profiles/club_openttgames.json` (`club:openttgames`).
+
+- **Used (pro):** Fan Zhendong cropped (`20270101T232722-82f30c`, 24 FH, 60 fps) + Ma Long (`20270101T233549-f5601d`,
+  15 FH, 50 fps) = **39 forehands, 0 backhands**. Range = 10th-90th percentile, players weighted equally;
+  `u_ref` = our uncertainty at the median / sqrt(2). All 45 forehand metrics have n ≥ 38 except peak racket speed (n = 32); none thin. Peak racket
+  speed counts only strokes with the blade found. Backhand: no pro strokes, so every backhand metric is thin and backhand tips fall back to the
+  built-in published targets (same 1.5× rule).
+- **Not used:** Fan full frame (`20270102T102550-360e6d`): same strokes (no double count) and worse (9 of the
+  forehands typed backhand, 8 unknown, pelvis 2540 deg/s). Pro warm-up (`20270101T223626-e2bdde`): 24 fps handheld
+  zooming camera with cuts, keypoint score 0.59, identity switches, probably not Fan (left-handed).
+- **Club (separate, never pooled):** OpenTTGames test_2 right player, 23 FH. Its weight metrics read mirrored
+  against the pros (weight on the rear leg at the backswing 0.68-0.80 vs pros 0.24-0.43); worth a check by the
+  kinematics owner (player faces the other way in that view).
+- **Built-in targets the pros violate** (pooled median beyond u_ref, or one pro's median beyond our single-video
+  error): elbow at contact 115-145° (Fan 155°), knee bend at backswing 40-67° (both ~84°), shoulder peak timing
+  −120…−25 ms (Ma Long +20 ms), hip speed 250-500 deg/s (Fan 724), trunk speed 420-700 deg/s (Fan 855), contact in
+  front ≥ 15 cm (Fan 0 cm), contact height 52-70 % (Fan 45 %), weight at finish ≥ 60 % (Fan 50 %). Pro ranges
+  replace them whenever the profile loads.
+- **Tip rule:** tip only when gap > 1.5 × sqrt(u² + u_ref²); ≤ 3 tips; no two on one theme or a listed conflict.
+- **demo6730 (25 forehands):** one tip: forward swing time 0.38 ± 0.06 s vs pros 0.07-0.28 s, 1.55× the combined
+  uncertainty (a narrow pass). Acceleration time (166 ms vs 39-143) is only 0.5× and stays in `watch`.

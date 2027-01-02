@@ -8,17 +8,21 @@ What it produces (SCHEMA.md, `Coaching`):
 - strokes: best / worst stroke and a short note per stroke.
 - style: what kind of stroke this looks like (drive / topspin / loop vs backspin), from the swing path.
 
-Targets: built-in TARGETS below (published values or coach heuristics, each marked). A reference profile
-(references.Reference, e.g. a clip, the literature profiles or a top-player JSON profile) overrides the
-built-in band for every metric it carries: band = mean +- sd (or its published range).
+Targets (later wins): built-in TARGETS below (published values or coach heuristics, each marked) < a literature
+reference < the pro ranges (coaching_pro.py: Fan Zhendong + Ma Long measured by this app, non-thin metrics only)
+< a clip reference the user made from a job. Measuring pros with our own pipeline cancels most of our bias; the
+built-in targets the pros violate are listed in references/profiles/pro_video.json ("suspect_builtin_targets",
+e.g. elbow at contact 115-145° vs Fan's 155°, knee bend 40-67° vs both pros' ~84°).
 
-Confidence rules (do not coach on noise): gap = distance from our value to the nearest edge of the target
-band; u = our measurement uncertainty for that metric (uncertainty.json, one SD, systematic part, so it is
-not divided by sqrt(n) for a mean of strokes).
-- gap <= 1.0 u        -> not coached (goes to `watch` if gap > 0.5 u)
-- 1.0 u < gap <= 2 u  -> low (medium if >= 80 % of strokes are outside the band)
-- gap > 2 u           -> medium; high only when the target is measured (published data or a clip reference)
-Heuristic or proxy targets are capped at medium.
+Tip rule (ROUND6 D1-D3; do not coach on noise): gap = distance from your median to the nearest edge of the
+target range; combined = sqrt(u² + u_ref²), u = our measurement uncertainty for that metric (uncertainty.json,
+one SD, systematic, so not divided by sqrt(n)), u_ref = the reference's own (pro ranges: u / sqrt(n players);
+published numbers: 0). ratio = gap / combined.
+- ratio <= 1.5        -> no tip (goes to `watch` if ratio > 0.5)
+- 1.5 < ratio <= 2    -> low (medium if >= 80 % of strokes are outside the range)
+- ratio > 2           -> medium; high only when the target is measured (pro / published / clip)
+Heuristic or proxy targets are capped at medium. At most MAX_TIPS = 3 tips, no two on one theme (opposite =
+contradiction, same way = repeat) or in CONFLICTS.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import coaching_pro
 from .strokes import METRIC_INFO, consistency
 from .uncertainty import metric_uncertainty
 
@@ -39,10 +44,13 @@ from .uncertainty import metric_uncertainty
 class Target:
     lo: float | None
     hi: float | None
-    kind: str            # "measured" | "heuristic" | "proxy" (other sport) | "reference" (chosen profile)
+    kind: str            # "measured" | "heuristic" | "proxy" (other sport) | "reference" (chosen profile) | "pro" (pro range)
     source: str
     note: str = ""
     ideal: float | None = None
+    n: int | None = None           # pro strokes behind a "pro" range
+    thin: bool = False             # fewer than coaching_pro.THIN_N pro strokes
+    u_ref: float = 0.0             # uncertainty of the target edges (pro ranges are measured with our own error)
 
     def text(self, unit: str) -> str:
         if self.lo is not None and self.hi is not None:
@@ -69,6 +77,11 @@ SRC = {
 
 # Built-in targets for a right- or left-handed forehand topspin in a regular rally (values are in our
 # metric definitions; conversions noted). Backhand has fewer published numbers.
+# SUSPECT (round 6): the forehand targets for t_trunk_peak, peak_pelvis_angvel, peak_trunk_angvel,
+# knee_flexion_backswing, elbow_angle_contact, contact_in_front, contact_height_ratio and weight_finish are violated
+# by Fan Zhendong and/or Ma Long measured with this app (eval/pros/build_pro_ranges.py ->
+# references/profiles/pro_video.json "suspect_builtin_targets"); the pro ranges replace them whenever they load.
+# They stay here only as the fallback without pro data (and for backhands, where we have no pro strokes yet).
 TARGETS: dict[str, dict[str, Target]] = {
     "forehand": {
         "t_pelvis_peak": Target(-150, -50, "proxy", SRC["L10"],
@@ -139,6 +152,9 @@ class Check:
     support: list[str] = field(default_factory=list)   # other metrics to quote as evidence
     types: tuple[str, ...] = ("forehand",)
     max_conf: str = "high"           # cap (e.g. when our quantity differs from the published one)
+    theme: str = ""                  # what the advice changes; two tips on one theme must not point opposite ways
+    direction: str = ""              # which way this tip moves the theme ("earlier", "narrower", ...)
+    reason: str = ""                 # one-line reason for the tip card
 
 
 CHECKS: list[Check] = [
@@ -179,6 +195,19 @@ CHECKS: list[Check] = [
           "Relaxed start, whip at the end.",
           "Hand from a quarter of its contact speed to contact in {target}.",
           support=["forward_swing_time"], max_conf="low"),
+    Check("swing_long", "arm", "forward_swing_time", 0.7, "high",
+          "Make the forward swing shorter and sharper",
+          "In our own measurements of Fan Zhendong and Ma Long the forward swing (end of the backswing to contact) takes "
+          "about 0.07-0.28 s, and lab studies of national-level players report ~0.11 s (eval/pros/RESULTS.md). A long "
+          "forward swing is usually a slow, even push: the speed comes late and from the arm, and it eats the time you "
+          "need for the next ball. (The pro clips are fast training balls; if your drill ball was slow, part of the gap "
+          "is the ball, not you.)",
+          "Keep the backswing, then make the forward swing one short, fast move into the ball.",
+          "Multiball at a steady pace: hold the end of the backswing until the ball bounces, then one short, fast swing; "
+          "say 'bounce - hit'. 3 x 20 balls.",
+          "Wait, then snap.",
+          "Forward swing {target}.",
+          support=["accel_time_25"]),
     Check("weight_stays_back", "balance", "weight_transfer", 0.9, "low",
           "Move your weight from the back leg to the front leg",
           "The legs start the chain. Elite players load the front foot strongly during the hit, while sub-elite players "
@@ -275,6 +304,35 @@ for _typ in ("backhand",):
         if _c.id in ("contact_late", "legs_straight") and _typ not in _c.types:
             _c.types = _c.types + (_typ,)
 
+# Theme, direction and one-line reason per check (the tip card; contradiction guard in _select).
+TIP_META: dict[str, tuple[str, str, str]] = {
+    "chain_shoulders_late": ("shoulder_timing", "earlier", "Pros' shoulders peak before the hand reaches full speed; late shoulders leave the arm to make the speed."),
+    "chain_hips_weak": ("hip_speed", "faster", "The hip turn feeds every later segment; a slow hip turn caps racket speed."),
+    "chain_trunk_weak": ("trunk_speed", "faster", "Trunk rotation is one of the biggest sources of racket speed; an arm-only swing is slower."),
+    "accel_late": ("swing_tempo", "shorter", "Pros reach contact speed in a short, late burst; a long, even acceleration gives less spin."),
+    "swing_long": ("swing_tempo", "shorter", "Pros' forward swing is short and fast; a long one is slow, arm-driven and leaves you late for the next ball."),
+    "weight_stays_back": ("weight_shift", "more", "Moving your mass onto the front foot adds speed without more arm effort."),
+    "stance_too_wide": ("stance_width", "narrower", "A very wide stance slows the weight shift and the first step to the next ball."),
+    "stance_too_narrow": ("stance_width", "wider", "A narrow base gives the legs nothing to push against."),
+    "legs_straight": ("knee_bend", "more", "Bent legs let you push off and turn the hips."),
+    "contact_late": ("contact_distance", "further forward", "Contact in front lets the body rotation finish into the ball."),
+    "elbow_straight": ("elbow_contact", "more bent", "A straight arm at contact usually means reaching: slower to recover and harder to control."),
+    "elbow_cramped": ("elbow_contact", "more open", "A very closed elbow means the ball got too close and cramps the swing."),
+    "path_flat": ("swing_path", "steeper", "Topspin needs an upward brush; a flat path gives less spin and less net margin."),
+    "finish_low": ("finish_height", "higher", "A low finish usually means the stroke was cut short."),
+    "finish_arm_straight": ("elbow_finish", "more bent", "A long arm at the finish pushes the ball instead of brushing it and is slow to bring back."),
+    "free_arm_idle": ("free_arm", "more", "The free arm balances the body and helps the trunk turn."),
+    "slow_recovery": ("recovery", "faster", "A slow return to ready leaves you late for the next ball."),
+}
+for _c in CHECKS:
+    _c.theme, _c.direction, _c.reason = TIP_META.get(_c.id, (_c.metric, _c.side, ""))
+# Pairs of tips that pull against each other even though they are on different themes.
+CONFLICTS = {frozenset(("contact_late", "elbow_straight")),   # "reach further in front" vs "don't reach"
+             frozenset(("contact_late", "elbow_cramped"))}    # both move the contact point; one at a time
+TIP_RATIO = 1.5   # ROUND6 D1: a tip only when the gap is larger than 1.5x the combined uncertainty
+WATCH_RATIO = 0.5
+MAX_TIPS = 3      # ROUND6 D3
+
 AREA_LABEL = {"rotation": "Body rotation", "arm": "Arm", "contact": "Contact point", "follow_through": "Swing path & finish",
               "balance": "Legs & weight", "legs": "Legs & weight", "free_arm": "Free arm", "recovery": "Recovery",
               "consistency": "Consistency", "speed": "Racket speed"}
@@ -343,11 +401,33 @@ def _target_text(key: str, t: Target, unit: str) -> str:
     return f"at most {f(t.hi)}"
 
 
-def targets_for(ref, typ: str) -> dict[str, Target]:
-    """Built-in targets for a stroke type, overridden by the reference profile's stats where it has them."""
+def pro_targets(pro: dict | None, typ: str) -> dict[str, Target]:
+    """Targets from the pro ranges (coaching_pro), non-thin metrics only."""
+    out = {}
+    for k, r in ((pro or {}).get("ranges", {}).get(typ, {}) or {}).items():
+        if r.thin:
+            continue
+        out[k] = Target(r.lo, r.hi, "pro", f"{pro['label']}: {coaching_pro.players_text(r)} strokes",
+                        f"10th-90th percentile of {r.n} pro strokes ({coaching_pro.players_text(r)}), measured by this app.",
+                        ideal=r.median, n=r.n, thin=False, u_ref=r.u_ref)
+    return out
+
+
+def targets_for(ref, typ: str, pro: dict | None = None) -> dict[str, Target]:
+    """Targets for a stroke type. Precedence (later wins): built-in TARGETS < a literature reference < the pro
+    ranges (measured by this app on pros, non-thin only) < a clip reference the user made from a job.
+    Built-in profiles (pro:tt4d, club:openttgames, lit:national) rank with literature: below the pro ranges."""
     out = dict(TARGETS.get(typ, {}))
-    if ref is None:
-        return out
+    clip = ref is not None and getattr(ref, "kind", "") == "clip"
+    if ref is not None and not clip:
+        _override(out, ref, typ)
+    out.update(pro_targets(pro, typ))
+    if clip:
+        _override(out, ref, typ)
+    return out
+
+
+def _override(out: dict, ref, typ: str) -> None:
     for k, st in (getattr(ref, "stats", {}) or {}).get(typ, {}).items():
         if st.sd:
             lo, hi = st.mean - st.sd, st.mean + st.sd
@@ -356,9 +436,10 @@ def targets_for(ref, typ: str) -> dict[str, Target]:
         else:
             continue
         kind = "measured" if ref.kind in ("clip", "literature", "profile") else "reference"
+        # a video reference is measured with our own error; a published one is taken as exact
+        u_ref = 0.0 if ref.kind == "literature" else float(metric_uncertainty(k, st.mean) or 0.0)
         out[k] = Target(lo, hi, kind, f"{ref.label}: {st.source}" if st.source and st.source != ref.label else ref.label,
-                        getattr(st, "note", ""), ideal=st.mean)
-    return out
+                        getattr(st, "note", ""), ideal=st.mean, n=st.n or None, u_ref=u_ref)
 
 
 def _gap(v: float, t: Target) -> float:
@@ -438,16 +519,22 @@ def coaching_blocked(result: dict) -> str | None:
             "than the technique. Film side-on, whole body in view, phone steady, at 60 fps or more.")
 
 
-def coach(result: dict, ref=None) -> dict:
-    """Coaching for every stroke type with >= 3 strokes. Returns the `Coaching` object (SCHEMA.md)."""
+def coach(result: dict, ref=None, pro="auto") -> dict:
+    """Coaching for every stroke type with >= 3 strokes. Returns the `Coaching` object (SCHEMA.md).
+    pro: the pro ranges (coaching_pro.load()); "auto" loads references/profiles/pro_video.json, None = built-in only."""
     _derived(result)
+    if pro == "auto":
+        pro = coaching_pro.load()
     strokes = result.get("strokes", [])
-    out = {"version": 1, "ref_id": getattr(ref, "id", None), "by_type": {}, "caveats": _caveats(result)}
+    out = {"version": 1, "ref_id": getattr(ref, "id", None), "by_type": {}, "caveats": _caveats(result),
+           "tip_rule": f"A tip only when the gap between your median and the target range is more than {TIP_RATIO}x the "
+                       f"combined uncertainty (yours and the reference's); at most {MAX_TIPS} tips, no two pulling opposite ways.",
+           "pro_ref": _pro_summary(pro)}
     for typ in ("forehand", "backhand"):
         ss = [s for s in strokes if s["type"] == typ]
         if len(ss) < 3:
             continue
-        out["by_type"][typ] = _coach_type(result, ss, typ, ref)
+        out["by_type"][typ] = _coach_type(result, ss, typ, ref, pro)
     main = max(out["by_type"], key=lambda t: out["by_type"][t]["n"], default=None)
     out["main_type"] = main
     why_not = coaching_blocked(result)
@@ -461,9 +548,26 @@ def coach(result: dict, ref=None) -> dict:
     return out
 
 
-def _coach_type(result: dict, ss: list[dict], typ: str, ref) -> dict:
+def _pro_summary(pro: dict | None) -> dict | None:
+    """Coaching.pro_ref: which pro data the tips use, per type n strokes and per metric range / n / thin."""
+    if not pro:
+        return None
+    by_type = {}
+    for typ in ("forehand", "backhand"):
+        rs = pro["ranges"].get(typ, {})
+        n = int(pro.get("n_strokes", {}).get(typ, 0))
+        by_type[typ] = {"n_strokes": n, "thin": n < coaching_pro.THIN_N,
+                        "metrics": {k: {"lo": round(r.lo, 4), "hi": round(r.hi, 4), "median": round(r.median, 4), "n": r.n,
+                                        "thin": r.thin, "u_ref": round(r.u_ref, 4),
+                                        "per_player": r.players} for k, r in sorted(rs.items())}}
+    return {"id": pro["id"], "label": pro["label"], "players": pro["players"], "thin_n": coaching_pro.THIN_N,
+            "excluded": pro.get("excluded", []), "by_type": by_type}
+
+
+def _coach_type(result: dict, ss: list[dict], typ: str, ref, pro: dict | None = None) -> dict:
     n = len(ss)
-    tg = targets_for(ref, typ)
+    tg = targets_for(ref, typ, pro)
+    pro_typ = bool(pro_targets(pro, typ))   # this stroke type has pro ranges: every tip must be against one
     candidates, watch, strengths = [], [], []
     used_metrics = set()
 
@@ -481,7 +585,8 @@ def _coach_type(result: dict, ss: list[dict], typ: str, ref) -> dict:
         if (ch.side == "low" and g >= 0) or (ch.side == "high" and g <= 0):
             continue
         u = _unc(ch.metric, mean)
-        ratio = abs(g) / u if u > 0 else 3.0
+        uc = math.hypot(u, t.u_ref)          # combined: ours and the reference's (pro ranges are measured too)
+        ratio = abs(g) / uc if uc > 0 else 3.0
         bad_ids = [i for i, v in vals if (_gap(v, t) < 0 if ch.side == "low" else _gap(v, t) > 0)]
         share = len(bad_ids) / len(vals)
         metric_rows = [_metric_row(ch.metric, mean, u, t, unit, share)]
@@ -491,14 +596,16 @@ def _coach_type(result: dict, ss: list[dict], typ: str, ref) -> dict:
                 smean = float(np.median([v for _, v in sv]))
                 su = METRIC_INFO.get(sk, ("", "", ""))[1]
                 metric_rows.append(_metric_row(sk, smean, _unc(sk, smean), tg.get(sk), su, None))
-        if ratio <= 1.0:
-            if ratio > 0.5:
+        if ratio <= TIP_RATIO:
+            if ratio > WATCH_RATIO:
                 watch.append(_watch_item(ch, typ, metric_rows[0], t, ratio))
             continue
+        if pro_typ and t.kind not in ("pro", "measured", "reference"):
+            continue  # pro data exists for this type but not for this metric: not a tip without a pro range
         conf = "medium" if ratio > 2.0 else "low"
         if conf == "low" and share >= 0.8:
             conf = "medium"
-        if conf == "medium" and ratio > 2.0 and t.kind in ("measured", "reference") and share >= 0.7:
+        if conf == "medium" and ratio > 2.0 and t.kind in ("measured", "reference", "pro") and share >= 0.7:
             conf = "high"
         if t.kind in ("heuristic", "proxy") and conf == "high":
             conf = "medium"
@@ -514,25 +621,22 @@ def _coach_type(result: dict, ss: list[dict], typ: str, ref) -> dict:
             "confidence": conf, "confidence_note": _conf_note(ratio, t, share),
             "evidence_level": t.kind, "sources": [t.source], "metrics": metric_rows,
             "stroke_ids": bad_ids, "score": round(score, 3),
+            "reason": ch.reason, "theme": ch.theme, "direction": ch.direction,
+            "tip": _tip(ch, typ, mean, u, uc, g, ratio, t, unit, len(vals)),
         })
         used_metrics.add(ch.metric)
 
     # consistency (noise-corrected): swing speed and contact point
     cons = _consistency_items(result, ss, typ)
+    if pro_typ:  # no pro range for stroke-to-stroke spread: shown, not a tip
+        for c in cons:
+            if c.get("confidence") != "watch":
+                c["confidence"] = "watch"
+                c["saw"] += " (No pro comparison for this yet, so it is not a tip.)"
     candidates += [c for c in cons if c.get("confidence") != "watch"]
     watch += [c for c in cons if c.get("confidence") == "watch"]
 
-    # one item per area in the focus list (the best-scored), rest go to "also"
-    candidates.sort(key=lambda c: (-{"high": 2, "medium": 1, "low": 0}[c["confidence"]] * 0.5 - c["score"]))
-    focus, also, areas = [], [], set()
-    for c in candidates:
-        if len(focus) < 3 and c["area"] not in areas and c["confidence"] in ("high", "medium"):
-            focus.append(c)
-            areas.add(c["area"])
-        else:
-            also.append(c)
-    if not focus and also:  # only low-confidence findings: still show the best one, clearly marked
-        focus.append(also.pop(0))
+    focus, also = _select(candidates)
     all_ids = [s_["id"] for s_ in ss]
     for c in focus + also:
         if not c.get("stroke_ids"):
@@ -559,14 +663,14 @@ def _coach_type(result: dict, ss: list[dict], typ: str, ref) -> dict:
         share_in = float(np.mean([_gap(v, t) == 0 or (deeper_ok and _gap(v, t) > 0) for _, v in vals]))
         if share_in < 0.6:
             continue
-        sure = _margin(mean, t) > u or deeper_ok
+        sure = _margin(mean, t) > math.hypot(u, t.u_ref) or deeper_ok
         if deeper_ok:
             why = why + f" You bend more than the lab players ({_target_text(key, t, unit)}); that is fine as long as it does not slow your recovery."
         strengths.append({
             "id": f"good_{key}", "area": _area_of(key), "area_label": AREA_LABEL.get(_area_of(key), ""), "stroke_type": typ,
             "title": title, "saw": f"{METRIC_INFO[key][0]}: {_fmt_metric(key, mean, unit)} ± {_fmt_metric(key, u, unit) if u else '?'} "
-                                    f"(target {_target_text(key, t, unit)}; {share_in * 100:.0f} % of strokes {'at or beyond it' if deeper_ok else 'inside'}).",
-            "why": why, "confidence": "high" if sure and t.kind == "measured" else ("medium" if sure else "low"),
+                                    f"({_tname(t)} {_target_text(key, t, unit)}; {share_in * 100:.0f} % of strokes {'at or beyond it' if deeper_ok else 'inside'}).",
+            "why": why, "confidence": "high" if sure and t.kind in ("measured", "pro") else ("medium" if sure else "low"),
             "evidence_level": t.kind, "sources": [t.source],
             "metrics": [_metric_row(key, mean, u, t, unit, 1 - share_in)],
         })
@@ -581,6 +685,51 @@ def _coach_type(result: dict, ss: list[dict], typ: str, ref) -> dict:
             "watch": watch, "strengths": strengths[:6], "strokes": per_stroke}
 
 
+def _conflicts(c: dict, chosen: list[dict]) -> bool:
+    """Same theme (opposite = contradiction, same way = repeat), same metric, or a known conflicting pair."""
+    th, m = c.get("theme") or c["id"], c["metrics"][0]["metric"] if c.get("metrics") else None
+    for a in chosen:
+        if (a.get("theme") or a["id"]) == th or (m and a.get("metrics") and a["metrics"][0]["metric"] == m) \
+                or frozenset((a["id"], c["id"])) in CONFLICTS:
+            return True
+    return False
+
+
+def _select(candidates: list[dict]) -> tuple[list[dict], list[dict]]:
+    """At most MAX_TIPS tips, best first, none conflicting; focus = one per area with confidence >= medium."""
+    rank = {"high": 2, "medium": 1, "low": 0}
+    chosen = []
+    for c in sorted(candidates, key=lambda c: -rank[c["confidence"]] * 0.5 - c["score"]):
+        if len(chosen) < MAX_TIPS and not _conflicts(c, chosen):
+            chosen.append(c)
+    focus, also, areas = [], [], set()
+    for c in chosen:
+        if c["area"] not in areas and c["confidence"] in ("high", "medium"):
+            focus.append(c)
+            areas.add(c["area"])
+        else:
+            also.append(c)
+    if not focus and also:  # only low-confidence findings: still show the best one, clearly marked
+        focus.append(also.pop(0))
+    return focus, also
+
+
+def _tip(ch: Check, typ, mean, u, uc, g, ratio, t: Target, unit, n) -> dict:
+    """The tip card (ROUND6 D1): metric, your value +- uncertainty, the range it is compared to, reason, drill."""
+    f = lambda v: _fmt_metric(ch.metric, v, unit)  # noqa: E731
+    lab = METRIC_INFO[ch.metric][0]
+    who = f"pros {_target_text(ch.metric, t, unit)} ({t.source.split(': ', 1)[-1]})" if t.kind == "pro" \
+        else f"target {_target_text(ch.metric, t, unit)} ({t.source})"
+    return {"metric": ch.metric, "label": lab, "unit": unit, "stroke_type": typ,
+            "you": round(mean, 4), "you_unc": round(u, 4), "combined_unc": round(uc, 4),
+            "ref_lo": None if t.lo is None else round(t.lo, 4), "ref_hi": None if t.hi is None else round(t.hi, 4),
+            "ref_kind": t.kind, "ref_n": t.n, "ref_thin": t.thin, "ref_source": t.source,
+            "gap": round(abs(g), 4), "ratio": round(ratio, 2),
+            "text": f"{lab}: you {f(mean)} ± {f(u)} (median of {n}) vs {who}. Gap {f(abs(g))} = {ratio:.1f}× the "
+                    f"combined uncertainty (± {f(uc)}).",
+            "reason": ch.reason, "drill": ch.drill}
+
+
 def _metric_row(key, mean, u, t: Target | None, unit, share_outside) -> dict:
     return {"metric": key, "label": METRIC_INFO.get(key, (key,))[0], "unit": unit, "you": round(mean, 4),
             "you_unc": round(u, 4) if u else None, "display": _fmt_metric(key, mean, unit),
@@ -590,13 +739,15 @@ def _metric_row(key, mean, u, t: Target | None, unit, share_outside) -> dict:
             "target_text": _target_text(key, t, unit) if t else None,
             "target_kind": t.kind if t else None, "target_source": t.source if t else None,
             "target_note": t.note if t else None,
+            "target_n": t.n if t else None, "target_thin": t.thin if t else None,
+            "target_unc": round(t.u_ref, 4) if t and t.u_ref else None,
             "share_outside": None if share_outside is None else round(share_outside, 2)}
 
 
 def _saw(ch: Check, mean, u, t: Target, unit, share, bad_ids, n, support_rows) -> str:
     lab = METRIC_INFO[ch.metric][0]
     s = (f"{lab}: {_fmt_metric(ch.metric, mean, unit)} ± {_fmt_metric(ch.metric, u, unit) if u else '?'} (median of {n}), "
-         f"target {_target_text(ch.metric, t, unit)}. Outside the target in {_strokes_text(bad_ids, n)} "
+         f"{_tname(t)} {_target_text(ch.metric, t, unit)}. Outside that range in {_strokes_text(bad_ids, n)} "
          f"({share * 100:.0f} %).")
     if ch.id == "chain_shoulders_late":
         tp = next((r for r in support_rows if r["metric"] == "t_pelvis_peak"), None)
@@ -622,17 +773,23 @@ def _saw(ch: Check, mean, u, t: Target, unit, share, bad_ids, n, support_rows) -
     return s
 
 
+def _tname(t: Target) -> str:
+    return f"pros ({t.n} strokes)" if t.kind == "pro" else "target"
+
+
 def _conf_note(ratio, t: Target, share) -> str:
     kind = {"measured": "a published / measured target", "heuristic": "a coaching rule of thumb",
-            "proxy": "a target borrowed from tennis studies", "reference": "the chosen reference"}[t.kind]
-    return (f"The gap is {ratio:.1f}× our measurement error for this number, in {share * 100:.0f} % of strokes; "
+            "proxy": "a target borrowed from tennis studies", "reference": "the chosen reference",
+            "pro": f"the pro range ({t.n} strokes, measured by this app)"}[t.kind]
+    return (f"The gap is {ratio:.1f}× the combined measurement error (yours and the reference's), in {share * 100:.0f} % of strokes; "
             f"compared with {kind}.")
 
 
 def _watch_item(ch: Check, typ, row, t, ratio) -> dict:
     return {"id": ch.id, "area": ch.area, "area_label": AREA_LABEL.get(ch.area, ch.area), "stroke_type": typ,
-            "title": ch.title, "saw": f"{row['label']}: {row['display']} ± {row['display_unc']} vs target {row['target_text']}: "
-                                      f"the gap is smaller than our measurement error ({ratio:.1f}×), so we are not coaching on it.",
+            "title": ch.title, "saw": f"{row['label']}: {row['display']} ± {row['display_unc']} vs {_tname(t)} {row['target_text']}: "
+                                      f"the gap is only {ratio:.1f}× the combined measurement error (a tip needs more than "
+                                      f"{TIP_RATIO}×), so we are not coaching on it.",
             "confidence": "watch", "metrics": [row], "sources": [t.source], "evidence_level": t.kind}
 
 

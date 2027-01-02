@@ -24,7 +24,7 @@ def _result(strokes):
 
 
 def test_clean_player_gets_strengths_not_faults():
-    co = CO.coach(_result([_stroke(i) for i in range(1, 9)]))
+    co = CO.coach(_result([_stroke(i) for i in range(1, 9)]), pro=None)
     d = co["by_type"]["forehand"]
     assert d["focus"] == []
     assert len(d["strengths"]) >= 4
@@ -33,7 +33,7 @@ def test_clean_player_gets_strengths_not_faults():
 
 def test_clear_fault_is_prioritised_with_confidence_and_drill():
     ss = [_stroke(i, t_trunk_peak=40, contact_in_front=0.3) for i in range(1, 9)]
-    d = CO.coach(_result(ss))["by_type"]["forehand"]
+    d = CO.coach(_result(ss), pro=None)["by_type"]["forehand"]
     f = d["focus"][0]
     assert f["id"] == "chain_shoulders_late"
     assert f["confidence"] == "medium"  # proxy target: capped at medium even with a large gap
@@ -44,7 +44,7 @@ def test_clear_fault_is_prioritised_with_confidence_and_drill():
 def test_gap_within_error_is_not_coached():
     # elbow 150 vs band top 145: gap 5 < error 9 -> watch, not focus
     ss = [_stroke(i, elbow_angle_contact=150) for i in range(1, 9)]
-    d = CO.coach(_result(ss))["by_type"]["forehand"]
+    d = CO.coach(_result(ss), pro=None)["by_type"]["forehand"]
     assert all(f["id"] != "elbow_straight" for f in d["focus"] + d["also"])
     assert any(w["id"] == "elbow_straight" for w in d["watch"])
 
@@ -57,15 +57,15 @@ def test_reference_profile_overrides_targets(tmp_path):
     t = CO.targets_for(ref, "forehand")["elbow_angle_contact"]
     assert (t.lo, t.hi) == (95, 105)
     ss = [_stroke(i) for i in range(1, 9)]  # elbow 130: far above the pro's 100 +- 5
-    d = CO.coach(_result(ss), ref)["by_type"]["forehand"]
+    d = CO.coach(_result(ss), ref, pro=None)["by_type"]["forehand"]
     assert any(f["id"] == "elbow_straight" for f in d["focus"] + d["also"])
-    tips = CO.as_tips(CO.coach(_result(ss), ref))
+    tips = CO.as_tips(CO.coach(_result(ss), ref, pro=None))
     assert tips and all(t["stroke_ids"] and t["reason"] for t in tips)
 
 
 def test_worst_stroke_and_quality():
     ss = [_stroke(i) for i in range(1, 9)] + [_stroke(9, peak_hand_speed=5.0, swing_up_angle=3, finish_height_ratio=0.6)]
-    d = CO.coach(_result(ss))["by_type"]["forehand"]
+    d = CO.coach(_result(ss), pro=None)["by_type"]["forehand"]
     assert d["strokes"]["worst"]["id"] == 9
     for s in ss:
         s["metrics"]["backswing_time"] = {"value": 0.3}

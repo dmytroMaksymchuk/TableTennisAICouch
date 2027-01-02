@@ -1,0 +1,1329 @@
+{
+ "id": "pro:video",
+ "label": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+ "kind": "profile",
+ "level": "pro",
+ "source": "Fan Zhendong (forehand multiball, China NT training centre 2015, cropped (TableTennisDaily, YouTube), 60 fps); Ma Long (topspin training, real-time part (TTFootage, YouTube), 50 fps)",
+ "licence": "Numbers measured by this app from the listed videos for personal analysis; the footage is not included.",
+ "note": "Measured with this app's own single-camera 3D, so its biases are shared with your numbers. Range = 10th-90th percentile of all strokes, each player weighted equally; 'thin' = fewer than 10 strokes.",
+ "height_m": null,
+ "players": [
+  "Fan Zhendong",
+  "Ma Long"
+ ],
+ "jobs": [
+  "20270101T232722-82f30c",
+  "20270101T233549-f5601d"
+ ],
+ "excluded": [
+  {
+   "job": "20270102T102550-360e6d",
+   "why": "same Fan clip in full frame: same strokes (no double count) and a worse fit (half the forehands mistyped, pelvis speed 2540 deg/s)"
+  },
+  {
+   "job": "20270101T223626-e2bdde",
+   "why": "24 fps handheld zooming camera with cuts, keypoint score 0.59, identity switches; below the 30 fps coaching floor"
+  }
+ ],
+ "stats": {
+  "forehand": {
+   "accel_time_25": {
+    "mean": 74.9369,
+    "sd": null,
+    "range": [
+     39.1436,
+     143.2329
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 24.7487,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 83.4416,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 69.7963,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "backswing_time": {
+    "mean": 0.6799,
+    "sd": null,
+    "range": [
+     0.1,
+     0.7841
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.2128,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.7841,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.4,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "chain_lag_pelvis_trunk": {
+    "mean": 0.0,
+    "sd": null,
+    "range": [
+     -16.6833,
+     80.0
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 31.8198,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": -16.6833,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 40.0,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "com_drop": {
+    "mean": 0.0722,
+    "sd": null,
+    "range": [
+     -0.0312,
+     0.1627
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0397,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.137,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.0278,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "com_shift_forward_swing": {
+    "mean": 0.0641,
+    "sd": null,
+    "range": [
+     0.0222,
+     0.3433
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0658,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.052,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.0718,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "contact_above_waist": {
+    "mean": 0.1981,
+    "sd": null,
+    "range": [
+     -0.0974,
+     0.5026
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0568,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.0322,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.2081,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "contact_height": {
+    "mean": 1.0834,
+    "sd": null,
+    "range": [
+     0.6453,
+     1.2635
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0805,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.7692,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 1.089,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "contact_height_ratio": {
+    "mean": 0.619,
+    "sd": null,
+    "range": [
+     0.3752,
+     0.7242
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0424,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.4472,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.6223,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "contact_in_front": {
+    "mean": 0.2755,
+    "sd": null,
+    "range": [
+     -0.2617,
+     0.3827
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0718,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": -0.0004,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.312,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "contact_side": {
+    "mean": 0.6284,
+    "sd": null,
+    "range": [
+     0.452,
+     0.8293
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0912,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.708,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.6206,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "elbow_angle_backswing": {
+    "mean": 160.037,
+    "sd": null,
+    "range": [
+     116.4501,
+     174.2076
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 6.8589,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 171.9166,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 135.1286,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "elbow_angle_contact": {
+    "mean": 150.98,
+    "sd": null,
+    "range": [
+     120.7824,
+     162.3436
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 6.364,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 155.2169,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 129.7935,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "elbow_angle_finish": {
+    "mean": 119.2797,
+    "sd": null,
+    "range": [
+     99.9265,
+     133.4104
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 7.0711,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 125.8668,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 111.7741,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "finish_above_shoulder": {
+    "mean": 0.4009,
+    "sd": null,
+    "range": [
+     0.2701,
+     0.4872
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0566,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.4688,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.2996,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "finish_across": {
+    "mean": -0.2331,
+    "sd": null,
+    "range": [
+     -0.398,
+     -0.106
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0849,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": -0.1698,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": -0.3672,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "finish_height_ratio": {
+    "mean": 0.9604,
+    "sd": null,
+    "range": [
+     0.8783,
+     0.9935
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0424,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.9776,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.9506,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "follow_through_time": {
+    "mean": 0.117,
+    "sd": null,
+    "range": [
+     0.04,
+     0.21
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0205,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.1084,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.18,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "forward_path_length": {
+    "mean": 0.8713,
+    "sd": null,
+    "range": [
+     0.4622,
+     1.7401
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.1725,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 1.0834,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.7863,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "forward_swing_time": {
+    "mean": 0.1001,
+    "sd": null,
+    "range": [
+     0.0667,
+     0.28
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0389,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.1084,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.1,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "free_arm_elevation": {
+    "mean": 59.1956,
+    "sd": null,
+    "range": [
+     22.8362,
+     73.1848
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 10.6066,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 64.3346,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 43.6305,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "free_hand_speed": {
+    "mean": 5.7035,
+    "sd": null,
+    "range": [
+     4.6855,
+     8.4824
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.8066,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 7.1648,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 5.3902,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "knee_flexion_backswing": {
+    "mean": 84.4592,
+    "sd": null,
+    "range": [
+     74.1347,
+     92.5468
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 7.4953,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 84.184,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 84.8697,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "knee_flexion_min_backswing": {
+    "mean": 85.733,
+    "sd": null,
+    "range": [
+     78.3606,
+     96.0398
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 6.5761,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 84.184,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 87.948,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "peak_hand_accel": {
+    "mean": 209.5945,
+    "sd": null,
+    "range": [
+     145.7363,
+     268.5385
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 47.7222,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 225.4763,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 199.4552,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "peak_hand_speed": {
+    "mean": 13.0071,
+    "sd": null,
+    "range": [
+     9.208,
+     14.3248
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.9381,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 13.3116,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 11.1291,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "peak_pelvis_angvel": {
+    "mean": 460.7282,
+    "sd": null,
+    "range": [
+     164.308,
+     788.5261
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 44.3066,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 724.1241,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 216.2537,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "peak_racket_speed": {
+    "mean": 14.468,
+    "sd": null,
+    "range": [
+     10.4715,
+     18.9036
+    ],
+    "n": 32,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 2.0461,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 17.8092,
+      "n": 22
+     },
+     "Ma Long": {
+      "median": 12.2484,
+      "n": 10
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 32 strokes, players weighted equally"
+   },
+   "peak_trunk_angvel": {
+    "mean": 695.734,
+    "sd": null,
+    "range": [
+     443.3852,
+     916.5501
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 65.9224,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 854.8406,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 497.4617,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "pelvis_rotation": {
+    "mean": 28.6651,
+    "sd": null,
+    "range": [
+     13.5784,
+     68.3955
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 4.6669,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 57.8501,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 18.6101,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "ready_knee_flexion": {
+    "mean": 52.4394,
+    "sd": null,
+    "range": [
+     36.0358,
+     78.3792
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 7.7782,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 39.6736,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 68.9583,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "recovery_time": {
+    "mean": 0.1272,
+    "sd": null,
+    "range": [
+     0.0167,
+     0.84
+    ],
+    "n": 38,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0707,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.0334,
+      "n": 23
+     },
+     "Ma Long": {
+      "median": 0.3,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 38 strokes, players weighted equally"
+   },
+   "stance_width": {
+    "mean": 0.8012,
+    "sd": null,
+    "range": [
+     0.6384,
+     0.9099
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0736,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.8564,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.719,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "stance_width_ratio": {
+    "mean": 2.3169,
+    "sd": null,
+    "range": [
+     1.8108,
+     2.6831
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.2121,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 2.5597,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 2.0411,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "swing_up_angle": {
+    "mean": 36.7055,
+    "sd": null,
+    "range": [
+     14.5511,
+     50.4963
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 5.6569,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 35.8654,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 36.7055,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "t_elbow_peak": {
+    "mean": 0.0,
+    "sd": null,
+    "range": [
+     -66.7333,
+     41.5462
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 19.799,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.0,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 20.0,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "t_pelvis_peak": {
+    "mean": -33.3667,
+    "sd": null,
+    "range": [
+     -128.4617,
+     20.0
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 28.1428,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": -66.7334,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": -20.0,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "t_trunk_peak": {
+    "mean": -16.9384,
+    "sd": null,
+    "range": [
+     -133.4667,
+     40.0
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 22.0617,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": -75.075,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 20.0,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "t_wrist_peak": {
+    "mean": 0.0,
+    "sd": null,
+    "range": [
+     -66.7333,
+     0.0
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 17.6777,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.0,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.0,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "trunk_lean_contact": {
+    "mean": 20.5974,
+    "sd": null,
+    "range": [
+     11.9469,
+     29.8331
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 8.2731,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 26.5115,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 13.501,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "trunk_pelvis_speed_ratio": {
+    "mean": 1.6527,
+    "sd": null,
+    "range": [
+     1.0803,
+     2.6869
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.222,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 1.1645,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 2.3158,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "trunk_rotation": {
+    "mean": 43.1502,
+    "sd": null,
+    "range": [
+     23.3788,
+     78.3962
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 7.7075,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 66.9376,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 30.5812,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "weight_finish": {
+    "mean": 0.5321,
+    "sd": null,
+    "range": [
+     0.4395,
+     0.6829
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0707,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.4963,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.6296,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "weight_rear_backswing": {
+    "mean": 0.272,
+    "sd": null,
+    "range": [
+     0.2427,
+     0.4301
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0707,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.2584,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.3644,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "weight_transfer": {
+    "mean": 0.2454,
+    "sd": null,
+    "range": [
+     0.1887,
+     0.338
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 0.0566,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 0.2348,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 0.2738,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   },
+   "x_factor_max": {
+    "mean": 18.2669,
+    "sd": null,
+    "range": [
+     15.0538,
+     38.6368
+    ],
+    "n": 39,
+    "n_players": 2,
+    "thin": false,
+    "u_ref": 6.0104,
+    "per_player": {
+     "Fan Zhendong": {
+      "median": 16.8024,
+      "n": 24
+     },
+     "Ma Long": {
+      "median": 32.7975,
+      "n": 15
+     }
+    },
+    "source": "Pro players in training, measured by this app (Fan Zhendong, Ma Long)",
+    "note": "pro: 10th-90th percentile of 39 strokes, players weighted equally"
+   }
+  }
+ },
+ "n_strokes": {
+  "forehand": 39,
+  "backhand": 0
+ },
+ "thin_n": 10,
+ "suspect_builtin_targets": [
+  {
+   "type": "forehand",
+   "metric": "t_trunk_peak",
+   "builtin": [
+    -120,
+    -25
+   ],
+   "pro_median": -16.9384,
+   "pro_range": [
+    -133.4667,
+    40.0
+   ],
+   "violated_by": [
+    "Ma Long"
+   ],
+   "per_player": {
+    "Fan Zhendong": {
+     "median": -75.075,
+     "n": 24
+    },
+    "Ma Long": {
+     "median": 20.0,
+     "n": 15
+    }
+   }
+  },
+  {
+   "type": "forehand",
+   "metric": "peak_pelvis_angvel",
+   "builtin": [
+    250,
+    500
+   ],
+   "pro_median": 460.7282,
+   "pro_range": [
+    164.308,
+    788.5261
+   ],
+   "violated_by": [
+    "Fan Zhendong",
+    "Ma Long"
+   ],
+   "per_player": {
+    "Fan Zhendong": {
+     "median": 724.1241,
+     "n": 24
+    },
+    "Ma Long": {
+     "median": 216.2537,
+     "n": 15
+    }
+   }
+  },
+  {
+   "type": "forehand",
+   "metric": "peak_trunk_angvel",
+   "builtin": [
+    420,
+    700
+   ],
+   "pro_median": 695.734,
+   "pro_range": [
+    443.3852,
+    916.5501
+   ],
+   "violated_by": [
+    "Fan Zhendong"
+   ],
+   "per_player": {
+    "Fan Zhendong": {
+     "median": 854.8406,
+     "n": 24
+    },
+    "Ma Long": {
+     "median": 497.4617,
+     "n": 15
+    }
+   }
+  },
+  {
+   "type": "forehand",
+   "metric": "knee_flexion_backswing",
+   "builtin": [
+    40,
+    67
+   ],
+   "pro_median": 84.4592,
+   "pro_range": [
+    74.1347,
+    92.5468
+   ],
+   "violated_by": [
+    "Fan Zhendong",
+    "Ma Long"
+   ],
+   "per_player": {
+    "Fan Zhendong": {
+     "median": 84.184,
+     "n": 24
+    },
+    "Ma Long": {
+     "median": 84.8697,
+     "n": 15
+    }
+   }
+  },
+  {
+   "type": "forehand",
+   "metric": "elbow_angle_contact",
+   "builtin": [
+    115,
+    145
+   ],
+   "pro_median": 150.98,
+   "pro_range": [
+    120.7824,
+    162.3436
+   ],
+   "violated_by": [
+    "Fan Zhendong"
+   ],
+   "per_player": {
+    "Fan Zhendong": {
+     "median": 155.2169,
+     "n": 24
+    },
+    "Ma Long": {
+     "median": 129.7935,
+     "n": 15
+    }
+   }
+  },
+  {
+   "type": "forehand",
+   "metric": "contact_in_front",
+   "builtin": [
+    0.15,
+    null
+   ],
+   "pro_median": 0.2755,
+   "pro_range": [
+    -0.2617,
+    0.3827
+   ],
+   "violated_by": [
+    "Fan Zhendong"
+   ],
+   "per_player": {
+    "Fan Zhendong": {
+     "median": -0.0004,
+     "n": 24
+    },
+    "Ma Long": {
+     "median": 0.312,
+     "n": 15
+    }
+   }
+  },
+  {
+   "type": "forehand",
+   "metric": "contact_height_ratio",
+   "builtin": [
+    0.52,
+    0.7
+   ],
+   "pro_median": 0.619,
+   "pro_range": [
+    0.3752,
+    0.7242
+   ],
+   "violated_by": [
+    "Fan Zhendong"
+   ],
+   "per_player": {
+    "Fan Zhendong": {
+     "median": 0.4472,
+     "n": 24
+    },
+    "Ma Long": {
+     "median": 0.6223,
+     "n": 15
+    }
+   }
+  },
+  {
+   "type": "forehand",
+   "metric": "weight_finish",
+   "builtin": [
+    0.6,
+    null
+   ],
+   "pro_median": 0.5321,
+   "pro_range": [
+    0.4395,
+    0.6829
+   ],
+   "violated_by": [
+    "Fan Zhendong"
+   ],
+   "per_player": {
+    "Fan Zhendong": {
+     "median": 0.4963,
+     "n": 24
+    },
+    "Ma Long": {
+     "median": 0.6296,
+     "n": 15
+    }
+   }
+  }
+ ]
+}

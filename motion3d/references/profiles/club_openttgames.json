@@ -1,0 +1,926 @@
+{
+ "id": "club:openttgames",
+ "label": "Club-level player, measured by this app (OpenTTGames test_2)",
+ "kind": "profile",
+ "level": "club",
+ "source": "OpenTTGames test_2 right player (club-level league match, 120 fps side-on, CC BY-NC-SA 4.0, 120 fps)",
+ "licence": "Numbers measured by this app from the listed videos for personal analysis; the footage is not included.",
+ "note": "Measured with this app's own single-camera 3D, so its biases are shared with your numbers. Range = 10th-90th percentile of all strokes, each player weighted equally; 'thin' = fewer than 10 strokes.",
+ "height_m": null,
+ "players": [
+  "OpenTTGames test_2 right player"
+ ],
+ "jobs": [
+  "20270101T225243-04d3e7"
+ ],
+ "excluded": [],
+ "stats": {
+  "forehand": {
+   "accel_time_25": {
+    "mean": 41.6667,
+    "sd": null,
+    "range": [
+     20.1001,
+     128.8262
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 35.0,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 41.6667,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "backswing_time": {
+    "mean": 0.525,
+    "sd": null,
+    "range": [
+     0.1383,
+     0.5916
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.301,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.525,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "chain_lag_pelvis_trunk": {
+    "mean": 0.0,
+    "sd": null,
+    "range": [
+     -61.6666,
+     115.0
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 45.0,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.0,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "com_drop": {
+    "mean": 0.037,
+    "sd": null,
+    "range": [
+     -0.0135,
+     0.0894
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.056,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.037,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "com_shift_forward_swing": {
+    "mean": 0.0129,
+    "sd": null,
+    "range": [
+     0.0033,
+     0.0868
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.093,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.0129,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "contact_above_waist": {
+    "mean": 0.1663,
+    "sd": null,
+    "range": [
+     -0.0434,
+     0.2616
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.0802,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.1663,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "contact_height": {
+    "mean": 1.1191,
+    "sd": null,
+    "range": [
+     0.8872,
+     1.2294
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.1143,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 1.1191,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "contact_height_ratio": {
+    "mean": 0.6287,
+    "sd": null,
+    "range": [
+     0.4984,
+     0.6907
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.06,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.6287,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "contact_in_front": {
+    "mean": 0.2278,
+    "sd": null,
+    "range": [
+     -0.0854,
+     0.4515
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.1013,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.2278,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "contact_side": {
+    "mean": 0.3179,
+    "sd": null,
+    "range": [
+     0.2322,
+     0.4158
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.1275,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.3179,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "elbow_angle_backswing": {
+    "mean": 109.5158,
+    "sd": null,
+    "range": [
+     67.1794,
+     150.3194
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 9.7,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 109.5158,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "elbow_angle_contact": {
+    "mean": 84.3863,
+    "sd": null,
+    "range": [
+     67.0344,
+     133.3428
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 9.0,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 84.3863,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "elbow_angle_finish": {
+    "mean": 79.6236,
+    "sd": null,
+    "range": [
+     57.441,
+     91.2168
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 10.0,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 79.6236,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "finish_above_shoulder": {
+    "mean": 0.0409,
+    "sd": null,
+    "range": [
+     -0.2875,
+     0.355
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.08,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.0409,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "finish_across": {
+    "mean": -0.3288,
+    "sd": null,
+    "range": [
+     -0.4134,
+     -0.1673
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.12,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": -0.3288,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "finish_height_ratio": {
+    "mean": 0.8607,
+    "sd": null,
+    "range": [
+     0.6979,
+     0.9752
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.06,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.8607,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "follow_through_time": {
+    "mean": 0.2833,
+    "sd": null,
+    "range": [
+     0.1066,
+     0.465
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.029,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.2833,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "forward_path_length": {
+    "mean": 0.2685,
+    "sd": null,
+    "range": [
+     0.1279,
+     0.7367
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.0752,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.2685,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "forward_swing_time": {
+    "mean": 0.1,
+    "sd": null,
+    "range": [
+     0.05,
+     0.1567
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.055,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.1,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "free_arm_elevation": {
+    "mean": 33.1093,
+    "sd": null,
+    "range": [
+     28.5443,
+     44.0793
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 15.0,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 33.1093,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "free_hand_speed": {
+    "mean": 1.1615,
+    "sd": null,
+    "range": [
+     0.2471,
+     2.41
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.2323,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 1.1615,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "knee_flexion_backswing": {
+    "mean": 41.3535,
+    "sd": null,
+    "range": [
+     26.4784,
+     61.7368
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 10.6,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 41.3535,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "knee_flexion_min_backswing": {
+    "mean": 60.3727,
+    "sd": null,
+    "range": [
+     43.9207,
+     70.7115
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 9.3,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 60.3727,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "peak_hand_accel": {
+    "mean": 149.7999,
+    "sd": null,
+    "range": [
+     64.8034,
+     379.7329
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 48.2356,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 149.7999,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "peak_hand_speed": {
+    "mean": 5.358,
+    "sd": null,
+    "range": [
+     3.0553,
+     12.8272
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.5465,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 5.358,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "peak_pelvis_angvel": {
+    "mean": 165.4152,
+    "sd": null,
+    "range": [
+     41.8788,
+     327.3399
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 22.4965,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 165.4152,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "peak_racket_speed": {
+    "mean": 11.0882,
+    "sd": null,
+    "range": [
+     3.8028,
+     12.9706
+    ],
+    "n": 4,
+    "n_players": 1,
+    "thin": true,
+    "u_ref": 2.2176,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 11.0882,
+      "n": 4
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 4 strokes, players weighted equally (thin: fewer than 10 strokes)"
+   },
+   "peak_trunk_angvel": {
+    "mean": 276.0255,
+    "sd": null,
+    "range": [
+     109.5332,
+     462.2218
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 36.9874,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 276.0255,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "pelvis_rotation": {
+    "mean": 6.6309,
+    "sd": null,
+    "range": [
+     0.9522,
+     25.1628
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 6.6,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 6.6309,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "ready_knee_flexion": {
+    "mean": 37.9092,
+    "sd": null,
+    "range": [
+     28.6421,
+     53.3456
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 11.0,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 37.9092,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "recovery_time": {
+    "mean": 0.4667,
+    "sd": null,
+    "range": [
+     0.1283,
+     0.6167
+    ],
+    "n": 19,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.1,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.4667,
+      "n": 19
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 19 strokes, players weighted equally"
+   },
+   "stance_width": {
+    "mean": 0.6403,
+    "sd": null,
+    "range": [
+     0.4732,
+     0.7577
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.1026,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.6403,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "stance_width_ratio": {
+    "mean": 1.6559,
+    "sd": null,
+    "range": [
+     1.2366,
+     1.9671
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.3,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 1.6559,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "swing_up_angle": {
+    "mean": 29.2224,
+    "sd": null,
+    "range": [
+     0.9611,
+     51.0388
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 8.0,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 29.2224,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "t_elbow_peak": {
+    "mean": 8.3333,
+    "sd": null,
+    "range": [
+     -181.6666,
+     40.0
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 28.0,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 8.3333,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "t_pelvis_peak": {
+    "mean": 41.6667,
+    "sd": null,
+    "range": [
+     -95.0,
+     66.6667
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 39.8,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 41.6667,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "t_trunk_peak": {
+    "mean": 33.3333,
+    "sd": null,
+    "range": [
+     -10.0,
+     66.6667
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 31.2,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 33.3333,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "t_wrist_peak": {
+    "mean": 0.0,
+    "sd": null,
+    "range": [
+     -141.6666,
+     16.6667
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 25.0,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.0,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "trunk_lean_contact": {
+    "mean": 15.6158,
+    "sd": null,
+    "range": [
+     7.3753,
+     20.4122
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 11.7,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 15.6158,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "trunk_pelvis_speed_ratio": {
+    "mean": 1.6149,
+    "sd": null,
+    "range": [
+     0.949,
+     2.2386
+    ],
+    "n": 21,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.3068,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 1.6149,
+      "n": 21
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 21 strokes, players weighted equally"
+   },
+   "trunk_rotation": {
+    "mean": 8.464,
+    "sd": null,
+    "range": [
+     1.3921,
+     34.5061
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 10.9,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 8.464,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "weight_finish": {
+    "mean": 0.7503,
+    "sd": null,
+    "range": [
+     0.6588,
+     0.8597
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.1,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.7503,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "weight_rear_backswing": {
+    "mean": 0.727,
+    "sd": null,
+    "range": [
+     0.6778,
+     0.7953
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.1,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.727,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "weight_transfer": {
+    "mean": 0.0057,
+    "sd": null,
+    "range": [
+     -0.0171,
+     0.1134
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 0.08,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 0.0057,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   },
+   "x_factor_max": {
+    "mean": 22.647,
+    "sd": null,
+    "range": [
+     15.3332,
+     30.7571
+    ],
+    "n": 23,
+    "n_players": 1,
+    "thin": false,
+    "u_ref": 8.5,
+    "per_player": {
+     "OpenTTGames test_2 right player": {
+      "median": 22.647,
+      "n": 23
+     }
+    },
+    "source": "Club-level player, measured by this app (OpenTTGames test_2)",
+    "note": "club: 10th-90th percentile of 23 strokes, players weighted equally"
+   }
+  }
+ },
+ "n_strokes": {
+  "forehand": 23,
+  "backhand": 0
+ },
+ "thin_n": 10
+}
