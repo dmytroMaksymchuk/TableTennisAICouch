@@ -231,6 +231,7 @@ def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bou
         sd = float(np.sqrt(max(g @ cov @ g, 0.0)))
     except Exception:  # noqa: BLE001
         sd = float("inf")
+    bounce_xy = None
     bounce_before_s = None  # incoming ball: when (s before the first point) it bounced, following the fit back
     if over_net == "before":
         tb = np.linspace(0, 0.7, 71)
@@ -238,13 +239,14 @@ def fit_flight(t: np.ndarray, uv: np.ndarray, cal, bounce_end: bool = False, bou
         cz = np.nonzero(Q[:, 2] <= 0)[0]
         if len(cz) and 0 <= Q[cz[0], 0] <= 1.5:
             bounce_before_s = float(tb[cz[0]])
+            bounce_xy = [float(Q[cz[0], 0]), float(Q[cz[0], 1])]
     z = down / sd if sd > 0 else 0.0
     cls = "topspin" if z > 2 else "backspin" if z < -2 else "unclear"
     return {
         "p0": x[:3].tolist(), "v0": x[3:6].tolist(), "spin_rps": w.tolist(),
         "speed_start": float(np.linalg.norm(x[3:6])), "speed_end": float(np.linalg.norm(v_end)),
         "magnus_down_ms2": float(down), "magnus_down_sd": sd, "spin_class": cls,
-        "rms_px": rms, "positions": P.tolist(), "direction": vm.tolist(), "bounce_before_s": bounce_before_s,
+        "rms_px": rms, "positions": P.tolist(), "direction": vm.tolist(), "bounce_before_s": bounce_before_s, "bounce_xy": bounce_xy,
     }
 
 
@@ -338,10 +340,16 @@ def analyse_flights(ball_res: dict, cal, racket_cam: np.ndarray, fps: float, str
                 "rms_px": round(r["rms_px"], 2),
                 "anchors": [k for k, v in (("racket_start", a_s), ("racket_end", a_e), ("bounce_start", b_s), ("bounce_end", b_e)) if v is not None and v is not False],
                 "positions_table": np.round(Pt, 3).tolist()}
-        if b_e:
-            landings.append({"x": round(float(Pt[-1, 0]), 3), "y": round(float(Pt[-1, 1]), 3), "frame": float(fr[-1]), "kind": kind})
-        if b_s:
-            landings.append({"x": round(float(Pt[0, 0]), 3), "y": round(float(Pt[0, 1]), 3), "frame": float(fr[0]), "kind": "before_" + kind})
+        # landings on the table: where the player's shots bounced (kind "out") and where the incoming balls
+        # bounced on the player's side (kind "in", seen or followed back along the fit)
+        if b_e and kind == "out":
+            landings.append({"x": round(float(Pt[-1, 0]), 3), "y": round(float(Pt[-1, 1]), 3), "frame": float(fr[-1]), "kind": "out"})
+        if kind == "in":
+            bxy = (Pt[0, :2].tolist() if b_s else r.get("bounce_xy"))
+            # a bounce the fit put right at the limits it was held to (end line / net) is not a measurement
+            if bxy is not None and on_tbl(bxy) and (b_s or 0.12 < bxy[0] < 1.3):
+                bfr = fr[0] - (r.get("bounce_before_s") or 0.0) * fps
+                landings.append({"x": round(float(bxy[0]), 3), "y": round(float(bxy[1]), 3), "frame": round(float(bfr), 2), "kind": "in"})
         out_flights.append(item)
         Pc = Pt @ cal.R.T + cal.t
         Pw = (Pc - origin_cam) @ R_world.T
