@@ -199,7 +199,10 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         w_depth: float = 3.0, learn_depth_scale: bool = False, w_smooth: float = 0.5, w_pz: float = 0.5,
         floor: str = "blend", up_cam: np.ndarray | None = None,
         floor_plane_cam: tuple[np.ndarray, float] | None = None, w_floor: float = 0.0,
-        child_depth_hz: float = 4.0, occ_smooth: float = 30.0, w_contact: float = 3.0) -> Fit3D:
+        child_depth_hz: float = 4.0, occ_smooth: float = 30.0, w_contact: float = 3.0,
+        nlf_data: dict | str | None = None, nlf_2d: bool = True, nlf_score: float = 1.0, nlf_thr: float = 0.5,
+        nlf_joints: str = "arms", w_nlf: float = 0.0, nlf_vis: float = 0.0, nlf_hz: float = 6.0,
+        nlf_sigma: float = 0.1, nlf_arms_only: bool = False) -> Fit3D:
     """up_cam / floor_plane_cam (optional, e.g. from a table calibration, eval/table/): world up as a camera-frame
     unit vector, or the floor plane (n, d) with n . X + d = 0 in camera metres (n = up). Either replaces the
     feet-based floor direction; floor_plane_cam also fixes the floor height (only meaningful when the metric
@@ -211,7 +214,16 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
     occ_smooth: extra smoothness for joints the 2D detector is unsure about (weight 1 + occ_smooth * (1 - conf)^2),
     so hidden joints follow a smooth path instead of the detector's noise.
     w_contact: weight of the planted-foot loss: foot points that stand still in the image (foot_contacts) keep
-    the same 3D position from frame to frame."""
+    the same 3D position from frame to frame.
+    nlf_data (optional, nlf.load_or_run or a path to nlf.npz): NLF-S joints on sampled frames.
+    nlf_2d: where the 2D detector is unsure (score < nlf_thr) the 2D keypoint of elbows and wrists
+    (nlf_joints="arms", the default; "limbs" adds knees/ankles, which raised foot jitter) is blended towards NLF's projected joint, with score up to
+    nlf_score x NLF confidence, fading out as the detector's score reaches nlf_thr. This feeds the lifter and the
+    reprojection term; Fit3D.kp2d/score keep the detector's values.
+    w_nlf > 0: also a bone-direction loss:
+    arm, leg and shoulder/hip-line bones point the way NLF's do (low-passed at nlf_hz), residual |unit bone - NLF
+    direction| in units of nlf_sigma; per frame weighted by NLF's confidence and by how unsure the 2D is
+    (nlf_vis + (1 - nlf_vis) * (1 - 2D weight of the bone's less visible end)), so it mostly steers hidden joints."""
     import torch
 
     F = len(track.valid)
@@ -221,6 +233,8 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
     valid = track.valid.copy()
 
     kp, sc, n_swaps = fix_left_right(kp, sc, valid)
+    if isinstance(nlf_data, str):  # a path to an nlf.npz (eval scripts pass kwargs as JSON)
+        nlf_data = dict(np.load(nlf_data))
     max_gap = int(round(0.3 * track.fps))
     kp_f, valid_f = fill_gaps(kp.reshape(F, -1), valid, max_gap)
     kp = kp_f.reshape(F, S.J, 2)
@@ -235,6 +249,10 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
     vi = np.flatnonzero(valid)
     kp[: vi[0]] = kp[vi[0]]; kp[vi[-1] + 1:] = kp[vi[-1]]
     zrel[: vi[0]] = zrel[vi[0]]; zrel[vi[-1] + 1:] = zrel[vi[-1]]
+    kp_det, sc_det = kp, sc  # the detector's keypoints, returned in Fit3D and used for the reported reprojection
+    w2d_det = np.clip((np.where(valid[:, None], sc, 0.0) - 0.2) / 0.6, 0, 1)
+    if nlf_data is not None and nlf_2d:
+        kp, sc = nlf_fill_2d(kp, sc, valid, nlf_data, track.width, track.height, nlf_score, nlf_thr, nlf_joints)
     w2d = np.where(valid[:, None], sc, 0.0)
     w2d = np.clip((w2d - 0.2) / 0.6, 0, 1)
 
@@ -293,12 +311,13 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
         if "wrist" in n or "hand" in n:
             occ_j[S.IDX[n]] = 0.1 * occ_smooth
     ws_t = tt(1.0 + occ_j[None] * (1.0 - w2d) ** 2)[1:-1]
-    contact = foot_contacts(kp, sc, valid, track.fps, px_per_m) if w_contact > 0 else None
+    contact = foot_contacts(kp_det, sc_det, valid, track.fps, px_per_m) if w_contact > 0 else None
     if contact is not None:
         c_idx = torch.tensor([S.IDX[n] for n in FOOT_POINTS], device=dev)
         c_mask = tt(contact[1:] & contact[:-1])
     sigma_px = 3.0
     dt = 1.0 / track.fps
+    nlf_t = _nlf_targets(nlf_data, F, track.fps, w2d, nlf_vis, nlf_hz, nlf_arms_only, tt) if (nlf_data is not None and w_nlf > 0) else None
 
     params = [P, logL] + ([log_dscale] if learn_depth_scale else [])
     opt = torch.optim.Adam(params, lr=0.01)
@@ -341,7 +360,14 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
             fh = P[:, feet_i] @ fn_t + float(floor_plane_cam[1])      # height of foot points above the floor
             r_f = (fh.min(dim=1).values - 0.03) / 0.02
             l_floor = (torch.where(r_f.abs() < 1, 0.5 * r_f ** 2, r_f.abs() - 0.5) * valid_t).sum() / valid_t.sum().clamp(min=1)
-        loss = l_reproj + w_depth * l_depth + 2.0 * l_bone + l_sym + 0.2 * l_prior + l_scale + w_smooth * l_smooth + w_pz * l_pz + l_dscale + w_floor * l_floor + w_contact * l_contact
+        l_nlf = torch.zeros((), device=dev)
+        if nlf_t is not None:
+            ia, ib, d_t, wn_t = nlf_t
+            vb = P[:, ib] - P[:, ia]
+            ub = vb / torch.linalg.norm(vb, dim=-1, keepdim=True).clamp(min=1e-4)
+            r_n = torch.linalg.norm(ub - d_t, dim=-1) / nlf_sigma
+            l_nlf = (wn_t * torch.where(r_n < 1, 0.5 * r_n ** 2, r_n - 0.5)).sum() / valid_t.sum().clamp(min=1)
+        loss = l_reproj + w_depth * l_depth + w_nlf * l_nlf + 2.0 * l_bone + l_sym + 0.2 * l_prior + l_scale + w_smooth * l_smooth + w_pz * l_pz + l_dscale + w_floor * l_floor + w_contact * l_contact
         loss.backward()
         opt.step()
         sched.step()
@@ -356,8 +382,8 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
     Z = Pc[..., 2]
     u = f * Pc[..., 0] / Z + cx
     v = f * Pc[..., 1] / Z + cy
-    err = np.sqrt((u - kp[..., 0]) ** 2 + (v - kp[..., 1]) ** 2)
-    good = (w2d > 0.5)
+    err = np.sqrt((u - kp_det[..., 0]) ** 2 + (v - kp_det[..., 1]) ** 2)
+    good = (w2d_det > 0.5)
     reproj = float(np.median(err[good])) if good.any() else float("nan")
 
     # raw bone variability: unconstrained init P0 bone lengths
@@ -370,12 +396,68 @@ def fit(track: PoseTrack, height_m: float = 1.75, focal_px: float | None = None,
                                    floor_d=None if floor_plane_cam is None else float(floor_plane_cam[1]))
     Pw = (Pc - origin) @ R.T
     return Fit3D(
-        joints_world=Pw, joints_cam=Pc, kp2d=kp, score=sc, valid=valid,
+        joints_world=Pw, joints_cam=Pc, kp2d=kp_det, score=sc_det, valid=valid,
         bone_lengths={n: float(Lf[i]) for i, (n, _, _) in enumerate(S.BONES)},
         R_world=R, origin_cam=origin, focal_px=f, pitch_deg=pitch, reproj_px=reproj,
         raw_bone_cv=raw_cv, depth_scale=float(np.exp(log_dscale.item())), depth_rel=dz,
-        kp2d_display=smooth_2d_display(kp, sc, valid, track.fps, px_per_m),
+        kp2d_display=smooth_2d_display(kp_det, sc_det, valid, track.fps, px_per_m),
     )
+
+
+NLF_FILL = {"arms": ["elbow", "wrist"], "limbs": ["elbow", "wrist", "knee", "ankle"]}
+
+
+def nlf_fill_2d(kp: np.ndarray, sc: np.ndarray, valid: np.ndarray, d: dict, width: int, height: int,
+                score: float = 1.0, thr: float = 0.5, joints: str = "limbs") -> tuple[np.ndarray, np.ndarray]:
+    """Blend unsure 2D keypoints towards NLF's projected joints (see fit(nlf_2d=...)). Returns new (kp, sc)."""
+    from . import nlf as NL
+    F = len(kp)
+    step = int(d["meta"][1])
+    Jd, Ud = NL.dense(d, F, max_gap=2 * step + 1)
+    f_n = float(d["meta"][0])  # project with the focal NLF was given: its 2D is what it saw in the image
+    have = np.isfinite(Jd[..., 0]).all(1) & valid
+    kp, sc = kp.copy(), sc.copy()
+    for side in "lr":
+        for n in NLF_FILL[joints]:
+            j, k = S.IDX[f"{side}_{n}"], NL.SMPL[f"{side}_{n}"]
+            X = Jd[have, k]
+            uv = f_n * X[:, :2] / np.maximum(X[:, 2:], 0.3) + np.array([width / 2, height / 2])
+            c = score * 0.05 ** 2 / (0.05 ** 2 + Ud[have, k] ** 2)
+            s0 = sc[have, j]
+            c_eff = c * np.clip(1 - s0 / thr, 0, 1)
+            a = c_eff / np.maximum(c_eff + s0, 1e-6)
+            kp[have, j] = (1 - a[:, None]) * kp[have, j] + a[:, None] * uv
+            sc[have, j] = np.maximum(s0, c_eff)
+    return kp, sc
+
+
+def _nlf_targets(d: dict, F: int, fps: float, w2d: np.ndarray, vis: float, hz: float, arms_only: bool, tt):
+    """Per-frame unit bone directions from NLF (camera frame) and their weights, for the fit's NLF loss."""
+    import torch
+
+    from . import nlf as NL
+    from .kinematics import lowpass
+    step = int(d["meta"][1]) if "meta" in d else 3
+    Jd, Ud = NL.dense(d, F, max_gap=2 * step + 1)
+    have = np.isfinite(Jd[..., 0]).all(1)
+    if have.sum() < 10:
+        return None
+    # fill frames without NLF by the nearest sampled value (their weight is 0), then low-pass
+    t = np.arange(F); src = np.flatnonzero(have)
+    near = src[np.clip(np.searchsorted(src, t), 0, len(src) - 1)]
+    Jd = np.where(have[:, None, None], Jd, Jd[near])
+    if hz > 0 and F > 15:
+        Jd = lowpass(Jd, fps, hz)
+    bones = NL.BONE_MAP[:NL.ARM_BONES] if arms_only else NL.BONE_MAP
+    ia = np.array([S.IDX[a] for a, _, _, _ in bones]); ib = np.array([S.IDX[b] for _, b, _, _ in bones])
+    na = np.array([NL.SMPL[a] for _, _, a, _ in bones]); nb = np.array([NL.SMPL[b] for _, _, _, b in bones])
+    dv = Jd[:, nb] - Jd[:, na]
+    dv /= np.maximum(np.linalg.norm(dv, axis=-1, keepdims=True), 1e-6)
+    u2 = Ud[:, na] ** 2 + Ud[:, nb] ** 2
+    conf = np.where(have[:, None], 0.05 ** 2 / (0.05 ** 2 + u2), 0.0)
+    gate = vis + (1 - vis) * (1 - np.minimum(w2d[:, ia], w2d[:, ib]))
+    dev = tt(np.zeros(1)).device
+    return (torch.tensor(ia, device=dev), torch.tensor(ib, device=dev), tt(dv), tt(conf * gate))
 
 
 FOOT_POINTS = ("l_heel", "l_bigtoe", "l_ankle", "r_heel", "r_bigtoe", "r_ankle")

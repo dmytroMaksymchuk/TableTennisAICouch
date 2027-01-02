@@ -62,6 +62,49 @@ def write_result(job_dir: Path, result: dict) -> None:
     tmp.replace(job_dir / "result.json.gz")  # written after result.json, so the server sees it as fresh
 
 
+class _BallThread:
+    """BA.track_ball started before the fit, in a worker process of flightpool (so the tracker's Python work does
+    not compete with the fit for the GIL; a thread if the pool cannot start). With handedness "auto" it guesses
+    the hand from the 2D wrists; result(hand) re-runs the tracker if the pipeline settles on the other hand."""
+
+    def __init__(self, vid, track, fps, handedness):
+        from . import ball as BA
+        self.vid, self.track, self.fps = vid, track, fps
+        self.hand = handedness if handedness in ("left", "right") else BA.racket_side(track.kp2d, track.score)
+        self.res = self.err = self.fut = self.th = None
+        try:
+            from . import flightpool as FP
+            self.fut = FP.call("ball", "track_ball", vid, track, fps=fps, hand=self.hand)
+        except Exception as e:  # noqa: BLE001
+            log.warning("ball tracker process not started (%s); using a thread", e)
+            self.th = threading.Thread(target=self._run, daemon=True, name="ball-track")
+            self.th.start()
+
+    def _run(self):
+        from . import ball as BA
+        try:
+            self.res = BA.track_ball(self.vid, self.track, fps=self.fps, hand=self.hand)
+        except BaseException as e:  # noqa: BLE001 - surfaced in result()
+            self.err = e
+
+    def result(self, hand: str) -> dict:
+        from . import ball as BA
+        if hand != self.hand:
+            if self.fut is not None:
+                self.fut.cancel()
+            return BA.track_ball(self.vid, self.track, fps=self.fps, hand=hand)
+        if self.fut is not None:
+            try:
+                return self.fut.result()
+            except Exception as e:  # noqa: BLE001 - worker died: run it here
+                log.warning("ball tracker process failed (%s); tracking here", e)
+                return BA.track_ball(self.vid, self.track, fps=self.fps, hand=hand)
+        self.th.join()
+        if self.err is not None:
+            raise self.err
+        return self.res
+
+
 def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, handedness: str = "auto",
             focal_px: float | None = None, progress: Progress | None = None, device: str = "cuda",
             fit_iters: int = 1500, depth_source: str = "motionbert", racket: bool = True,
@@ -104,6 +147,9 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         track = extract(vid, device=device, progress=pp)
         track.save(pose_path)
     lap("pose")
+    # the 2D ball tracker needs only the video and the 2D pose: it runs in a thread (ffmpeg + OpenCV, GIL released)
+    # while the 3D fit runs on the GPU; the flight-fit worker processes start now too
+    ball_bg = _BallThread(vid, track, track.fps, handedness)
 
     # table first: a calibration from tapped corners (or a clear 4-corner top) also gives the focal length
     prog("Finding the table", 0.655)
@@ -127,8 +173,12 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         cal = None
     lap("table")
     prog("Fitting 3D skeleton", 0.66)
+    from . import nlf as NLF  # optional occlusion-robust 3D joints for hidden arms/legs (M3D_NLF, see nlf.py)
+    nlf_d = NLF.for_fit(job_dir, track, focal_px, device)
+    lap("nlf")
     fitres = FT.fit(track, height_m=height_m, focal_px=focal_px, device=device, iters=fit_iters, depth_source=depth_source,
-                    progress=lambda i, n: prog("Fitting 3D skeleton", 0.66 + 0.24 * i / n))
+                    progress=lambda i, n: prog("Fitting 3D skeleton", 0.66 + 0.24 * i / n),
+                    **({"nlf_data": nlf_d} if nlf_d is not None else {}))
     lap("fit")
     if not np.isfinite(fitres.reproj_px) or fitres.reproj_px > MAX_FIT_REPROJ_PX:
         raise RuntimeError(f"3D fit failed (skeleton drawn back onto the video is {fitres.reproj_px:.0f} px off the body). "
@@ -264,13 +314,13 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
                                "uncertainty": metric_uncertainty(k, val)}
 
     # ball (experimental): 2D tracker, then physics fits of the flights to and from the racket in 3D
-    ball_out = None
+    ball_out = bres = None
     if cal is not None and strokes:
         try:
             from . import ball as BA
             from . import ball3d as B3
             prog("Tracking the ball", 0.99)
-            bres = BA.track_ball(vid, track, fps=fps, hand=hand)
+            bres = ball_bg.result(hand) if ball_bg is not None else BA.track_ball(vid, track, fps=fps, hand=hand)
             if rk is not None and np.isfinite(rk.head_world).any():
                 head_cam = rk.head_world @ fitres.R_world + fitres.origin_cam
             else:
@@ -280,13 +330,22 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
             fa = Pc[:, S.IDX[f"{hh}_hand_mid"]] - Pc[:, S.IDX[f"{hh}_elbow"]]
             proxy = Pc[:, S.IDX[f"{hh}_hand_mid"]] + 0.15 * fa / (np.linalg.norm(fa, axis=1, keepdims=True) + 1e-9)
             head_cam = np.where(np.isfinite(head_cam), head_cam, proxy)  # racket head, or hand + 15 cm along the forearm
-            ball_out = B3.analyse_flights(bres, cal, head_cam, fps, strokes, fitres.R_world, fitres.origin_cam)
+            from . import flightpool as FP  # the same as B3.analyse_flights, its fits spread over processes
+            ball_out = FP.analyse_flights(bres, cal, head_cam, fps, strokes, fitres.R_world, fitres.origin_cam)
             ball_out["tracked_fraction"] = round(float(np.isfinite(np.asarray(bres["frames"]["x"], float)).mean()), 3)
             log.info("ball: %d 3D flights, %d landings", len(ball_out["flights"]), len(ball_out["landings"]))
         except Exception as e:  # noqa: BLE001 - never fail the analysis because of the ball
             log.warning("ball tracking failed: %s", e)
             ball_out = None
     lap("ball")
+    match_out = None
+    try:  # match analysis (rallies, who hit, reaction time, placement); never fail the analysis because of it
+        from . import match as MA
+        match_out = MA.from_pipeline(job_dir, strokes, fps, len(valid), P, hand, bres, ball_out, cal, track.kp2d, track.score,
+                                     float(np.median(fitres.joints_cam[valid][:, S.IDX["l_hip"], 2])))
+    except Exception as e:  # noqa: BLE001
+        log.warning("match analysis failed: %s", e)
+    lap("match")
     for s in strokes:
         bi = (s.get("ball") or {})
         bf = (bi.get("in") or {}).get("bounce_frame")
@@ -370,6 +429,7 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
         "strokes": strokes,
         "summary": {"n_strokes": len(strokes), "by_type": by_type},
         "rallies": rallies,
+        **({"match": match_out} if match_out else {}),
         **({"ball": {k: v for k, v in ball_out.items() if k != "ball3d"}, "ball3d": ball_out["ball3d"]} if ball_out else {}),
         "quality": {
             "mean_keypoint_score": round(float(track.score[track.valid][:, S.WB_INDEX].mean()), 3),
