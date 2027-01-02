@@ -169,7 +169,7 @@ def analyse(job_dir: Path, src_video: Path | None, height_m: float = 1.75, hande
     for k_fr, fr in enumerate(found):
         nxt = found[k_fr + 1]["start"] if k_fr + 1 < len(found) else None
         mets = ST.stroke_metrics(P, ser, fr, fps, hand, height_m=height_m, next_start=nxt)
-        if abs(mets.get("pelvis_rotation", 0.0)) > MAX_STROKE_TURN_DEG:  # whole body turning round (walking off), not a swing
+        if min(abs(mets.get("pelvis_rotation", 0.0)), abs(mets.get("trunk_rotation", 0.0))) > MAX_STROKE_TURN_DEG:  # whole body turning round (walking off), not a swing; both hips and shoulders (hip direction is unreliable in end-on views)
             n_turns += 1
             continue
         typ, conf = ST.classify(P, fr, fps, hand)

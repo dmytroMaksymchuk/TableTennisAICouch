@@ -70,6 +70,7 @@ class Params:
     seg_tol_px: float = 3.0          # parabola residual (full-res px) beyond which a track is split ...
     seg_tol_rel: float = 0.18        # ... or this fraction of the expected ball diameter, whichever is larger
     pose_track: Any = None           # unused, for symmetry
+    workers: int = 3                 # detection threads (OpenCV releases the GIL)
     tophat: bool = True              # require a compact bright blob (white top-hat)
     debug: bool = False
     extra: dict = field(default_factory=dict)
@@ -239,9 +240,9 @@ def body_mask(kp: np.ndarray, sc: np.ndarray, shape: tuple[int, int], scale: flo
               thr: float = 0.3, hand_r: float = 0.0) -> np.ndarray:
     """uint8 mask (1 = player's body) at detection resolution.
 
-    Convex hull of the body, feet and free-arm keypoints, dilated by ``thick``, plus the torso. The racket
-    forearm and hand are not in the hull, and a disc around the racket hand (a racket length) is cleared
-    outside the torso so a ball in front of the body near contact stays visible."""
+    thick ~ 0.075 x person height (detection px). Torso + legs + feet: convex hull dilated by thick/2; head: a
+    disc; free arm: thick lines; racket arm and hand: tight (the ball passes close to them near contact, in
+    front of the chest when the player faces the camera)."""
     m = np.zeros(shape, np.uint8)
     if kp is None or not np.isfinite(kp[BODY17]).any():
         return m
@@ -249,37 +250,39 @@ def body_mask(kp: np.ndarray, sc: np.ndarray, shape: tuple[int, int], scale: flo
     ok = (sc > thr) & np.isfinite(P[:, 0])
     t = max(2, int(round(thick)))
     if hand == "right":
-        rk_el, rk_wr, rk_hand = R_EL, R_WR, R_HAND
+        rk_sh, rk_el, rk_wr, rk_hand = R_SH, R_EL, R_WR, R_HAND
+        fr_sh, fr_el, fr_wr, fr_hand = L_SH, L_EL, L_WR, L_HAND
     else:
-        rk_el, rk_wr, rk_hand = L_EL, L_WR, L_HAND
-    fr_hand = L_HAND if hand == "right" else R_HAND
-    idx = [j for j in list(range(17)) + list(range(17, 23)) if j not in (rk_el, rk_wr) and ok[j]]
-    idx += [j for j in range(fr_hand.start, fr_hand.stop) if ok[j]]
-    if len(idx) < 3:
-        return m
-    hull = cv2.convexHull(P[idx].astype(np.float32)).astype(np.int32)
-    cv2.fillConvexPoly(m, hull, 1)
-    cv2.polylines(m, [hull], True, 1, 2 * t)          # = dilating the hull by t, much cheaper
-    if ok[NOSE]:
-        cv2.circle(m, tuple(int(v) for v in P[NOSE]), int(t * 1.8), 1, -1)
+        rk_sh, rk_el, rk_wr, rk_hand = L_SH, L_EL, L_WR, L_HAND
+        fr_sh, fr_el, fr_wr, fr_hand = R_SH, R_EL, R_WR, R_HAND
+
+    def pt(j):
+        return int(P[j][0]), int(P[j][1])
+
+    idx = [j for j in (L_SH, R_SH, L_HIP, R_HIP, L_KN, R_KN, L_AN, R_AN, *range(17, 23)) if ok[j]]
+    if len(idx) >= 3:
+        hull = cv2.convexHull(P[idx].astype(np.float32)).astype(np.int32)
+        cv2.fillConvexPoly(m, hull, 1)
+        cv2.polylines(m, [hull], True, 1, t)             # = dilating the hull by t/2
+    head = [j for j in range(0, 5) if ok[j]]
+    if head:
+        c = P[head].mean(0)
+        cv2.circle(m, (int(c[0]), int(c[1])), int(1.2 * t), 1, -1)
+    for a_, b_ in ((fr_sh, fr_el), (fr_el, fr_wr)):
+        if ok[a_] and ok[b_]:
+            cv2.line(m, pt(a_), pt(b_), 1, t)
+    fh = P[fr_hand][ok[fr_hand]]
+    if ok[fr_wr]:
+        cv2.circle(m, pt(fr_wr), int(0.8 * t), 1, -1)
+    for q in fh:
+        cv2.circle(m, (int(q[0]), int(q[1])), max(2, t // 3), 1, -1)
+    r_h = max(2, int(round(hand_r)))
+    for a_, b_ in ((rk_sh, rk_el), (rk_el, rk_wr)):     # racket arm: a tight line (skin / sleeve moves fast)
+        if ok[a_] and ok[b_]:
+            cv2.line(m, pt(a_), pt(b_), 1, int(3.3 * r_h))
     hp = P[rk_hand][ok[rk_hand]]
-    c = hp.mean(0) if len(hp) else (P[rk_wr] if ok[rk_wr] else None)
-    if c is not None:
-        torso = np.zeros_like(m)
-        tj = [j for j in (L_SH, R_SH, R_HIP, L_HIP) if ok[j]]
-        if len(tj) == 4:
-            cv2.fillConvexPoly(torso, P[tj].astype(np.int32), 1)
-        disc = np.zeros_like(m)
-        cv2.circle(disc, (int(c[0]), int(c[1])), int(t * 2.2), 1, -1)
-        m[(disc > 0) & (torso == 0)] = 0
-        # the hand itself (skin, fingers) moves with the racket: mask the hand keypoints tightly
-        r_h = max(2, int(round(hand_r)))
-        rk_sh = R_SH if hand == "right" else L_SH
-        for a_, b_ in ((rk_sh, rk_el), (rk_el, rk_wr)):     # racket arm: a tight line (skin / sleeve moves fast)
-            if ok[a_] and ok[b_]:
-                cv2.line(m, (int(P[a_][0]), int(P[a_][1])), (int(P[b_][0]), int(P[b_][1])), 1, 2 * r_h)
-        for q in list(hp) + ([P[rk_wr]] if ok[rk_wr] else []):
-            cv2.circle(m, (int(q[0]), int(q[1])), r_h, 1, -1)
+    for q in list(hp) + ([P[rk_wr]] if ok[rk_wr] else []):  # the hand itself moves with the racket
+        cv2.circle(m, (int(q[0]), int(q[1])), r_h, 1, -1)
     return m
 
 
@@ -363,11 +366,11 @@ class Detector:
         meds = [_med3(r[j], r[j + 1], r[j + 2]) for j in range(len(r) - m, len(r), 3)]
         self.bg = meds[0] if len(meds) == 1 else (_med3(*meds) if len(meds) == 3 else cv2.min(meds[0], meds[1]))
 
-    def detect(self, ys_p, ys, ys_n, u, v, Yfull, body: np.ndarray | None):
+    def detect(self, ys_p, ys, ys_n, u, v, Yfull, body: np.ndarray | None, bg: np.ndarray | None = None):
         """Candidates in one frame: array [m, 8] = x, y (full-res px), score, streak length L, width Wd,
         angle (rad), contrast, area (low-res px)."""
         p = self.p
-        bg = self.bg
+        bg = self.bg if bg is None else bg
         T = cv2.THRESH_BINARY
         bright = cv2.threshold(cv2.subtract(ys, bg), p.t_bg, 1, T)[1]
         mot = cv2.threshold(cv2.max(cv2.absdiff(ys, ys_p), cv2.absdiff(ys, ys_n)), p.t_motion, 1, T)[1]
@@ -704,39 +707,54 @@ def _track_ball(video_path, pose_track, fps, hand, p, max_frames, keep_candidate
     det = Detector(W, H, fps, d0, p)
     thick = 0.075 * hpx / det.k
 
-    cands: list[np.ndarray] = []
+    from concurrent.futures import ThreadPoolExecutor
     win: list[tuple] = []  # sliding window of (ys, u, v, Yfull)
     reader = _Reader(path, W, H, max_frames)
+    futs: dict[int, Any] = {}
+    done: dict[int, np.ndarray] = {}
+    pool = ThreadPoolExecutor(max_workers=max(1, p.workers))
 
-    def process(i_mid):
-        ys_p, ys, ys_n = win[0][0], win[1][0], win[2][0]
-        u, v, Yf = win[1][1], win[1][2], win[1][3]
+    def work(i_mid, ys_p, ys, ys_n, u, v, Yf, bg):
         body = None
         if kp is not None and i_mid < len(kp):
             body = body_mask(kp[i_mid], sc[i_mid], (det.h, det.w), 1.0 / det.k, hand, thick, p.body_score, det.d0 * 0.9)
-        cands.append(det.detect(ys_p, ys, ys_n, u, v, Yf, body))
+        return det.detect(ys_p, ys, ys_n, u, v, Yf, body, bg)
+
+    def process(i_mid):
+        futs[i_mid] = pool.submit(work, i_mid, win[0][0], win[1][0], win[2][0], win[1][1], win[1][2], win[1][3], det.bg)
+        if len(futs) > 3 * p.workers:            # bound the frames in flight
+            j = min(futs)
+            done[j] = futs.pop(j).result()
 
     i = 0
-    for Y, U, V in reader:
-        ys = det.small(Y)
-        det.push_bg(ys)
-        win.append((ys, det.chroma(U), det.chroma(V), Y))
-        if len(win) == 2 and i == 1:   # first frame: use the next frame as both neighbours
-            win.insert(0, win[1])
-            process(0)
-            win.pop(0)
-        if len(win) == 3:
-            process(i - 1)
-            win.pop(0)
-        i += 1
-        if progress and i % 200 == 0:
-            progress(i / max(n_est, 1))
-    n = i
-    if n >= 2:
-        win.append(win[0])
-        process(n - 1)
-    elif n == 1:
-        cands.append(np.zeros((0, 8), np.float32))
+    try:
+        for Y, U, V in reader:
+            # the reader recycles its buffers: keep private copies of what the workers read
+            ys = det.small(Y)
+            if ys is Y:
+                ys = Y.copy()
+            det.push_bg(ys)
+            u, v = det.chroma(U), det.chroma(V)
+            win.append((ys, u.copy() if u is U else u, v.copy() if v is V else v, Y.copy()))
+            if len(win) == 2 and i == 1:   # first frame: use the next frame as both neighbours
+                win.insert(0, win[1])
+                process(0)
+                win.pop(0)
+            if len(win) == 3:
+                process(i - 1)
+                win.pop(0)
+            i += 1
+            if progress and i % 200 == 0:
+                progress(i / max(n_est, 1))
+        n = i
+        if n >= 2:
+            win.append(win[0])
+            process(n - 1)
+        for j, f in futs.items():
+            done[j] = f.result()
+    finally:
+        pool.shutdown(wait=True)
+    cands = [done.get(j, np.zeros((0, 8), np.float32)) for j in range(n)]
     cands = cands[:n]
     t_det = time.time() - t0
 
@@ -747,6 +765,40 @@ def _track_ball(video_path, pose_track, fps, hand, p, max_frames, keep_candidate
     if keep_candidates:
         res["candidates"] = cands
     return res
+
+
+def _inside_body_frac(xy, t, kp, sc, grow, hand: str = "right", thr: float = 0.3) -> float:
+    """Fraction of the points inside the player's silhouette: hull of the body and free-hand keypoints plus
+    a crown point above the eyes (hair), grown by ``grow`` px. The racket arm is left out (the ball flies
+    between it and the body)."""
+    inside = 0
+    cnt = 0
+    for (x, y), f in zip(xy, t):
+        f = int(f)
+        if f >= len(kp):
+            continue
+        ok = (sc[f] > thr) & np.isfinite(kp[f, :, 0])
+        ok[23:91] = False                  # face keypoints add nothing to the hull
+        if hand == "right":
+            ok[[R_EL, R_WR]] = False
+            ok[R_HAND] = False
+        else:
+            ok[[L_EL, L_WR]] = False
+            ok[L_HAND] = False
+        if ok.sum() < 5:
+            continue
+        pts = kp[f][ok]
+        face = [j for j in range(5) if ok[j]]
+        if face and ok[L_SH] and ok[R_SH]:
+            c = kp[f, face].mean(0)
+            neck = 0.5 * (kp[f, L_SH] + kp[f, R_SH])
+            crown = c + 0.9 * (c - neck)       # top of the head: eyes-to-neck distance again above the eyes
+            pts = np.vstack([pts, crown[None]])
+        hull = cv2.convexHull(pts.astype(np.float32))
+        cnt += 1
+        if cv2.pointPolygonTest(hull, (float(x), float(y)), True) > -grow:
+            inside += 1
+    return inside / cnt if cnt else 0.0
 
 
 def _hand_xy(kp, sc, hand, n):
@@ -799,6 +851,14 @@ def _assemble(cands, n, fps, d0, W, H, p: Params, kp, sc, hand):
                 rng_abs = np.linalg.norm(xy[fin].max(0) - xy[fin].min(0))
                 if rng_rel < 0.5 * rng_abs:     # keeps its place relative to the hand: a spot on the racket
                     continue
+                vb = np.diff(xy, axis=0) / np.diff(t)[:, None]
+                vh = np.diff(hxy[np.clip(t, 0, n - 1)], axis=0) / np.diff(t)[:, None]
+                dv = np.linalg.norm(vb - vh, axis=1)
+                okv = np.isfinite(dv)
+                if okv.sum() >= 3 and np.median(dv[okv]) < 0.45 * np.median(np.linalg.norm(vb[okv], axis=1)):
+                    continue                    # moves with the hand
+            if kp is not None and _inside_body_frac(xy, t, kp, sc, 2.5 * d0, hand) > 0.8:
+                continue                        # stays on the player (hair, face, shirt)
             keep.append(sg)
         segs = keep
     segs.sort(key=lambda s: s[0][0])
@@ -833,20 +893,55 @@ def _assemble(cands, n, fps, d0, W, H, p: Params, kp, sc, hand):
 
     # ---- link segments and make events
     events = []
-    succ = {}
+    succ, pred_of = {}, {}
     order = sorted(range(len(seg_out)), key=lambda i: seg_out[i]["start"])
-    taken_in = set()
+    G_link = G + int(round(0.05 * fps))
+    R_hit = 7.0 * d0                      # contact point to the racket-hand keypoints (racket ~ 6 ball diameters)
+
+    def hand_near(model, t_lo, t_hi):
+        """(min distance to the racket hand, time, position) of the segment's curve over [t_lo, t_hi]."""
+        if hxy is None:
+            return np.inf, None, None
+        ts = np.arange(np.floor(t_lo), np.ceil(t_hi) + 0.01, 0.25)
+        ts = ts[(ts >= 0) & (ts <= n - 1)]
+        if not len(ts):
+            return np.inf, None, None
+        pp = _eval(model, ts)
+        hh = hxy[np.round(ts).astype(int)]
+        d = np.linalg.norm(pp - hh, axis=1)
+        if not np.isfinite(d).any():
+            return np.inf, None, None
+        j = int(np.nanargmin(d))
+        return float(d[j]), float(ts[j]), pp[j]
+
+    if hxy is not None:   # racket-hand speed (px/frame, smoothed): a player's hit needs a swinging hand
+        hv = np.linalg.norm(np.gradient(hxy, axis=0), axis=1)
+        hv = np.where(np.isfinite(hv), hv, 0.0)
+        hv = np.convolve(hv, np.ones(3) / 3, mode="same")
+    v_swing = 1.5 * (d0 / BALL_M) / fps
+
+    def swinging(t):
+        if hxy is None or t is None:
+            return False
+        f = int(np.clip(round(t), 0, n - 1))
+        return float(hv[max(0, f - 4):f + 5].max()) >= v_swing
+
+    def ev(typ, t, pxy, a, b, hd, conf, **kw):
+        e = {"type": typ, "frame": round(float(t), 2), "x": round(float(pxy[0]), 1), "y": round(float(pxy[1]), 1),
+             "segment_in": a, "segment_out": b, "hand_dist_px": None if not np.isfinite(hd) else round(hd, 1),
+             "conf": round(float(conf), 3)}
+        e.update(kw)
+        events.append(e)
+
     for ia in order:
         A = seg_out[ia]
         best = None
         for ib in order:
             B = seg_out[ib]
-            if ib == ia or ib in taken_in:
+            if ib == ia or ib in pred_of:
                 continue
             dt = B["start"] - A["end"]
-            if dt < -2 or dt > G + 1:
-                continue
-            if B["end"] <= A["end"]:
+            if dt < -2 or dt > G_link or B["end"] <= A["end"]:
                 continue
             ts = np.linspace(min(A["end"], B["start"]) - 1.0, max(A["end"], B["start"]) + 1.0, 41)
             pa, pb = _eval(A["_model"], ts), _eval(B["_model"], ts)
@@ -856,44 +951,50 @@ def _assemble(cands, n, fps, d0, W, H, p: Params, kp, sc, hand):
             tol = 1.2 * d0 + 6 + 0.35 * max(va, vb)
             if d[j] < tol and (best is None or d[j] < best[0]):
                 best = (d[j], ib, ts[j], 0.5 * (pa[j] + pb[j]))
-        if best is not None:
-            _, ib, tj, pj = best
-            succ[ia] = ib
-            taken_in.add(ib)
-            B = seg_out[ib]
-            va, vb = np.array(A["v_end"]), np.array(B["v_start"])
-            hd = float("nan")
-            if hxy is not None:
-                f = int(np.clip(round(tj), 0, n - 1))
-                lo, hi = max(0, f - 2), min(n, f + 3)
-                hh = hxy[lo:hi]
-                dd = np.linalg.norm(hh - pj, axis=1)
-                if np.isfinite(dd).any():
-                    hd = float(np.nanmin(dd))
-            near_hand = np.isfinite(hd) and hd < 9 * d0
-            x_rev = va[0] * vb[0] < 0 and min(abs(va[0]), abs(vb[0])) > 0.5
-            y_flip = va[1] > 0.5 and vb[1] < -0.5
-            if near_hand or (x_rev and not y_flip):
-                typ = "hit"
-            elif y_flip and not x_rev:
-                typ = "bounce"
-            elif x_rev:
-                typ = "hit"
-            else:
-                typ = "deflect"
-            events.append({"type": typ, "frame": round(float(tj), 2), "x": round(float(pj[0]), 1),
-                           "y": round(float(pj[1]), 1), "segment_in": A["id"], "segment_out": B["id"],
-                           "hand_dist_px": None if not np.isfinite(hd) else round(hd, 1),
-                           "conf": round(min(A["conf"], B["conf"]), 3)})
+        if best is None:
+            continue
+        _, ib, tj, pj = best
+        succ[ia], pred_of[ib] = ib, ia
+        B = seg_out[ib]
+        va, vb = np.array(A["v_end"]), np.array(B["v_start"])
+        hd, _, _ = hand_near(A["_model"], tj - 2, tj + 2)
+        hd = min(hd, hand_near(B["_model"], tj - 2, tj + 2)[0])
+        x_rev = va[0] * vb[0] < 0 and min(abs(va[0]), abs(vb[0])) > 0.5
+        y_flip = va[1] > 0.5 and vb[1] < -0.5
+        if hd < R_hit and swinging(tj):
+            typ = "hit"
+        elif y_flip and not x_rev:
+            typ = "bounce"
+        elif x_rev:
+            typ = "hit"          # reversal away from the player's hand: the opponent / feeder, or a net / edge ball
+        else:
+            typ = "deflect"
+        ev(typ, tj, pj, A["id"], B["id"], hd, min(A["conf"], B["conf"]), by="player" if typ == "hit" and hd < R_hit else "other")
+
+    # hits with only one side tracked: a segment that starts (or ends) at the racket hand
+    for ib in order:
+        B = seg_out[ib]
+        if ib in pred_of:
+            continue
+        hd, th, ph = hand_near(B["_model"], B["start"] - G_link, B["start"] + 1)
+        if hd < R_hit and th is not None and th <= B["start"] + 1 and swinging(th):
+            away = np.dot(np.array(B["v_start"]), ph - hxy[int(np.clip(round(th), 0, n - 1))]) >= 0
+            if away:
+                ev("hit", th, ph, None, B["id"], hd, 0.7 * B["conf"], by="player")
+                pred_of[ib] = -1
     for ia in order:
         A = seg_out[ia]
         if ia in succ:
+            continue
+        hd, th, ph = hand_near(A["_model"], A["end"] - 1, A["end"] + G_link)
+        if hd < R_hit and th is not None and th >= A["end"] - 1 and swinging(th):
+            ev("hit", th, ph, A["id"], None, hd, 0.5 * A["conf"], by="player")
             continue
         pe = _eval(A["_model"], np.array([A["end"] + G], float))[0]
         last = _eval(A["_model"], np.array([A["end"]], float))[0]
         if not (0 <= pe[0] < W and 0 <= pe[1] < H):
             reason = "exit"
-        elif hxy is not None and kp is not None and A["end"] + 1 < n:
+        elif kp is not None and A["end"] + 1 < n:
             f = min(n - 1, A["end"] + 1)
             bb = kp[f, BODY17][sc[f, BODY17] > 0.3]
             inside = len(bb) and (bb[:, 0].min() - 2 * d0 <= last[0] <= bb[:, 0].max() + 2 * d0) and \
@@ -901,9 +1002,14 @@ def _assemble(cands, n, fps, d0, W, H, p: Params, kp, sc, hand):
             reason = "occluded" if inside else "gone"
         else:
             reason = "gone"
-        events.append({"type": "lost", "frame": float(A["end"]), "x": round(float(last[0]), 1),
-                       "y": round(float(last[1]), 1), "segment_in": A["id"], "segment_out": None,
-                       "hand_dist_px": None, "reason": reason, "conf": A["conf"]})
+        ev("lost", A["end"], last, A["id"], None, np.inf, A["conf"], reason=reason)
+    # one contact can be found from both sides (in-only and out-only): keep the better one
+    hits = sorted([e for e in events if e["type"] == "hit" and e.get("by") == "player"], key=lambda e: e["frame"])
+    drop = set()
+    for e1, e2 in zip(hits, hits[1:]):
+        if e2["frame"] - e1["frame"] < max(G_link, 0.2 * fps):
+            drop.add(id(e1) if e1["conf"] < e2["conf"] else id(e2))
+    events = [e for e in events if id(e) not in drop]
     events.sort(key=lambda e: e["frame"])
 
     # ---- per-frame output: best segment per frame (primary first), interpolated inside a segment

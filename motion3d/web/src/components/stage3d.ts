@@ -120,6 +120,10 @@ export class Stage {
     const range = v === "top" ? (Math.hypot(size.x, size.z) / 2 / Math.tan(Math.min(vf, hf) / 2)) * 1.05 + max.y : dist;
     const pos = target.clone().addScaledVector(dir.normalize(), range);
 
+    // fog starts behind the subject, however far the camera has to be
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = range + 3;
+    fog.far = range + 10;
     this.light.position.set(target.x + 1.2, 4.2, target.z + 1.6);
     this.light.target.position.set(target.x, 0, target.z);
     cancelAnimationFrame(this.tween);

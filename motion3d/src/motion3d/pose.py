@@ -174,9 +174,67 @@ def _det_ahead(reader, det_model, det_every: int, stats: dict, depth: int = 6):
         th.join(timeout=5)
 
 
+def pick_subject(video: Path, model, w: int, h: int, n_samples: int = 12, gap: int = 4,
+                 point: tuple[float, float] | None = None) -> np.ndarray | None:
+    """Box (xyxy) where the player usually is. Samples frame pairs across the clip; every person scores
+    height x keypoint visibility x how much their body moves between the two frames of a pair (the player
+    swings; a coach, partner or bystander moves less), summed over the samples per place in the image.
+    point (x, y in pixels, optional): the user tapped the player; the place containing it wins."""
+    import cv2
+    cap = cv2.VideoCapture(str(video))
+    N = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    clusters: list[dict] = []
+    for t in np.linspace(0, max(N - gap - 1, 0), n_samples).astype(int):
+        frames = []
+        for tt in (t, t + gap):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(tt))
+            ok, fr = cap.read()
+            frames.append(fr if ok else None)
+        if frames[0] is None or frames[1] is None:
+            continue
+        b0 = [np.asarray(b, float) for b in model.det_model(frames[0])]
+        b1 = [np.asarray(b, float) for b in model.det_model(frames[1])]
+        if not b0:
+            continue
+        _, s0, _, k0 = model.pose_model(frames[0], bboxes=b0)
+        k1 = s1 = None
+        if b1:
+            _, s1, _, k1 = model.pose_model(frames[1], bboxes=b1)
+        for j, b in enumerate(b0):
+            hgt = b[3] - b[1]
+            vis = float(np.mean(s0[j][BODY]))
+            motion = 0.0
+            if b1:
+                ious = [_iou(b, c) for c in b1]
+                m = int(np.argmax(ious))
+                if ious[m] > 0.3:
+                    ok_ = (s0[j][:23] > 0.4) & (s1[m][:23] > 0.4)
+                    if ok_.sum() >= 6:
+                        motion = float(np.median(np.linalg.norm(k1[m][:23][ok_] - k0[j][:23][ok_], axis=1)) / max(hgt, 1))
+                        motion = max(motion, float(np.percentile(np.linalg.norm(k1[m][:23][ok_] - k0[j][:23][ok_], axis=1), 90)) / max(hgt, 1))
+            edge = b[0] < 0.01 * w or b[2] > 0.99 * w
+            sc = hgt * vis * (0.3 + min(motion / 0.03, 3.0)) * (0.5 if edge else 1.0)
+            if point is not None and b[0] <= point[0] <= b[2] and b[1] <= point[1] <= b[3]:
+                sc += 1e6
+            for c in clusters:
+                if _iou(c["box"], b) > 0.2:
+                    c["score"] += sc; c["n"] += 1
+                    c["box"] = 0.8 * c["box"] + 0.2 * b
+                    break
+            else:
+                clusters.append({"box": b.copy(), "score": sc, "n": 1})
+    cap.release()
+    if not clusters:
+        return None
+    best = max(clusters, key=lambda c: c["score"])
+    log.info("subject: %d places, best score %.0f (n=%d) box %s", len(clusters), best["score"], best["n"],
+             np.round(best["box"]).astype(int).tolist())
+    return best["box"]
+
+
 def extract(video: Path, device: str = "cuda", det_every: int = 4,
             progress: Callable[[int, int], None] | None = None, fast: bool | None = None,
-            read_workers: int = 2, det_ahead: bool = True) -> PoseTrack:
+            read_workers: int = 2, det_ahead: bool = True, subject_point: tuple[float, float] | None = None) -> PoseTrack:
     """Same keypoints as a plain frame-by-frame loop, faster: frames come from a ParallelReader (bit-identical
     frames, decoded ahead in background threads), and the person detector runs one frame-batch ahead in
     its own thread (det_ahead). fast (default: MOTION3D_POSE_FP16=1): fp16 NHWC sessions, see _fast_session."""
@@ -194,6 +252,11 @@ def extract(video: Path, device: str = "cuda", det_every: int = 4,
     n_est = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     cap.release()
     stats = {"wait_s": 0.0, "det_s": 0.0, "pose_s": 0.0}
+    try:
+        seed = pick_subject(video, model, w, h, point=subject_point)
+    except Exception as e:  # noqa: BLE001
+        log.warning("subject pre-pass failed: %s", e)
+        seed = None
     src = ParallelReader(video, workers=read_workers)
     frames = (_det_ahead(src, model.det_model, det_every, stats) if det_ahead
               else ((i, f, None) for i, f in src))
@@ -223,6 +286,8 @@ def extract(video: Path, device: str = "cuda", det_every: int = 4,
             if boxes:
                 k3, s, _, k2 = model.pose_model(frame, bboxes=boxes)
                 cand = [_candidate_score(b, s[j], w) for j, b in enumerate(boxes)]
+                if seed is not None:  # the place the pre-pass picked wins when someone is there
+                    cand = [c * (1 + 20 * _iou(seed, b)) for c, b in zip(cand, boxes)]
                 j = int(np.argmax(cand))
                 chosen = boxes[j]
                 res = (k3[j], s[j], k2[j])

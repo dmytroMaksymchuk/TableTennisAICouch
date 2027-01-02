@@ -104,7 +104,33 @@ def find_strokes(hand_speed: np.ndarray, fps: float, valid: np.ndarray, min_peak
         u = hand_vel[peaks] / (np.linalg.norm(hand_vel[peaks], axis=1, keepdims=True) + 1e-9)
         d = (u * (sp[peaks] ** 2)[:, None]).sum(0)
         d /= np.linalg.norm(d) + 1e-9
-        peaks = peaks[u @ d >= min_forward]
+        thr = min_forward
+        # Strong players recover as fast as they swing, so the peaks form two direction groups (stroke and
+        # recovery) and the weighted mean can land between them or on the recovery. Split the peaks into two
+        # groups; strokes are the group that rises (topspin, drives and backhands go up, the recovery comes down).
+        if len(peaks) >= 6:
+            wgt = sp[peaks] ** 2
+            c = np.stack([u[np.argmax(wgt)], -u[np.argmax(wgt)]])
+            for _ in range(10):
+                lab = np.argmax(u @ c.T, axis=1)
+                for k in range(2):
+                    if (lab == k).any():
+                        m = (u[lab == k] * wgt[lab == k, None]).sum(0)
+                        c[k] = m / (np.linalg.norm(m) + 1e-9)
+            n_k = np.bincount(lab, minlength=2)
+            if n_k.min() >= 0.25 * len(peaks) and c[0] @ c[1] < 0.5:   # two real groups
+                k_st = int(np.argmax(c[:, 1])) if abs(c[0, 1] - c[1, 1]) > 0.15 else \
+                    int(np.argmax([wgt[lab == k].sum() for k in range(2)]))
+                d = c[k_st]
+                keep = (u @ c[k_st] >= u @ c[1 - k_st]) & (u @ d >= min_forward)
+                # a recovery follows a stroke within ~0.7 s; a "recovery-like" peak with no stroke just before it
+                # is a stroke in an unusual direction, keep it
+                st_t = peaks[keep]
+                for i_, pk in enumerate(peaks):
+                    if not keep[i_] and u[i_] @ d > -0.2 and not ((st_t < pk) & (st_t > pk - 0.7 * fps)).any():
+                        keep[i_] = True
+                thr = None
+        peaks = peaks[keep] if thr is None else peaks[u @ d >= thr]
     else:
         d = None
     if hand_pos is not None and d is not None:
@@ -160,7 +186,13 @@ def classify(P: np.ndarray, fr: dict, fps: float, hand: str) -> tuple[str, float
     w = slice(max(0, c - 2), min(len(P), c + 3))
     mid_sh = 0.5 * (P[w, I["l_shoulder"]] + P[w, I["r_shoulder"]]).mean(0)
     mid_hip = 0.5 * (P[w, I["l_hip"]] + P[w, I["r_hip"]]).mean(0)
-    left = (P[w, I["l_hip"]] - P[w, I["r_hip"]]).mean(0)  # hips: less twisted than shoulders at contact
+    # hips are less twisted than shoulders at contact, but their direction flips when they line up with the
+    # camera (end-on views): use hips + shoulders, and the clip's typical direction to settle the sign
+    left = ((P[w, I["l_hip"]] - P[w, I["r_hip"]]) + 0.5 * (P[w, I["l_shoulder"]] - P[w, I["r_shoulder"]])).mean(0)
+    clip_left = np.nanmedian((P[:, I["l_hip"]] - P[:, I["r_hip"]]) + (P[:, I["l_shoulder"]] - P[:, I["r_shoulder"]]), axis=0)
+    clip_left[1] = 0
+    if left @ clip_left < 0:
+        left = -left
     left[1] = 0
     left /= np.linalg.norm(left) + 1e-9
     hand_p = P[w, I[f"{h}_hand_mid"]].mean(0)
