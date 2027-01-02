@@ -98,17 +98,16 @@ class FrameCache:
 
 
 def _median4(a0, a1, a2, a3) -> np.ndarray:
-    """Exactly np.median(stack, axis=0).astype(int16) for four uint8 images, without sorting:
-    the mean of the middle two values = (sum - max - min) / 2 (truncated; the sum is never negative)."""
-    mx = np.maximum(np.maximum(a0, a1), np.maximum(a2, a3))
-    mn = np.minimum(np.minimum(a0, a1), np.minimum(a2, a3))
-    s = a0.astype(np.int16)
-    s += a1
-    s += a2
-    s += a3
-    s -= mx
-    s -= mn
-    return s >> 1
+    """Exactly np.median(stack, axis=0) truncated to uint8, for four uint8 images, without sorting: the two middle
+    values are max(min(a0, a1), min(a2, a3)) and min(max(a0, a1), max(a2, a3)); their mean, truncated, is
+    (m1 >> 1) + (m2 >> 1) + (m1 & m2 & 1), all in uint8."""
+    m1 = cv2.max(cv2.min(a0, a1), cv2.min(a2, a3))
+    m2 = cv2.min(cv2.max(a0, a1), cv2.max(a2, a3))
+    out = m1 & m2
+    out &= 1
+    out += m1 >> 1
+    out += m2 >> 1
+    return out
 
 
 def _max3(x: np.ndarray) -> np.ndarray:
@@ -123,25 +122,26 @@ def px_per_m(kp2d: np.ndarray, score: np.ndarray, side: dict) -> float:
     return float(np.median(L[ok]) / 0.50) if ok.any() else 400.0
 
 
-def red_map(img: np.ndarray) -> np.ndarray:
-    """Red rubber: pure red hue (shirt flowers are magenta, skin/lips orange and bright)."""
-    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    a = lab[..., 1].astype(np.int16)
-    b = lab[..., 2].astype(np.int16)
-    h = hsv[..., 0].astype(np.int16)
-    h = np.where(h > 90, h - 180, h)
-    s = hsv[..., 1].astype(np.int16)
-    v = hsv[..., 2].astype(np.int16)
-    return ((a > 145) & (s > 90) & (h >= -6) & (h <= 6) & (v < 215) & (b >= 136) & (b <= 155)).astype(np.uint8)
+def red_map(img: np.ndarray, hsv: np.ndarray | None = None) -> np.ndarray:
+    """Red rubber: pure red hue (shirt flowers are magenta, skin/lips orange and bright).
+    hsv: cv2.cvtColor(img, COLOR_BGR2HSV) if already made. (Comparisons on the uint8 channels; hue in 0..179,
+    so -6 <= h <= 6 after wrapping h > 90 to h - 180 is h <= 6 or h >= 174.)"""
+    _, a, b = cv2.split(cv2.cvtColor(img, cv2.COLOR_BGR2LAB))
+    h, s, v = cv2.split(cv2.cvtColor(img, cv2.COLOR_BGR2HSV) if hsv is None else hsv)
+    m = cv2.inRange(a, 146, 255) & cv2.inRange(s, 91, 255) & cv2.inRange(v, 0, 214) & cv2.inRange(b, 136, 155) & \
+        (cv2.inRange(h, 0, 6) | cv2.inRange(h, 174, 255))
+    return m & 1
 
 
-def dark_map(img: np.ndarray, bg: np.ndarray) -> np.ndarray:
-    """Black rubber (often blurred to grey): unsaturated and clearly darker than the background median."""
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    v = hsv[..., 2].astype(np.int16)
+def dark_map(img: np.ndarray, bg: np.ndarray, hsv: np.ndarray | None = None) -> np.ndarray:
+    """Black rubber (often blurred to grey): unsaturated and clearly darker than the background median (uint8).
+    hsv: cv2.cvtColor(img, COLOR_BGR2HSV) if already made."""
+    _, s, v = cv2.split(cv2.cvtColor(img, cv2.COLOR_BGR2HSV) if hsv is None else hsv)
     vb = _max3(bg)
-    return ((v < 145) & (vb - v > 45) & (hsv[..., 1] < 90)).astype(np.uint8)
+    if vb.dtype != np.uint8:
+        vb = np.clip(vb, 0, 255).astype(np.uint8)
+    m = cv2.inRange(v, 0, 144) & cv2.inRange(cv2.subtract(vb, v), 46, 255) & cv2.inRange(s, 0, 89)
+    return m & 1
 
 
 FACE = list(range(23, 91))
@@ -176,8 +176,8 @@ def detect_frame(fc: FrameCache, t: int, kp: np.ndarray, sc: np.ndarray, side: d
     crop = img[y0:y1, x0:x1]
     bgs = [fc.get(t + d) for d in (-15, -10, 10, 15)]
     bcrops = [b[y0:y1, x0:x1] for b in bgs if b is not None]
-    bg = _median4(*bcrops) if len(bcrops) == 4 else np.median(np.stack(bcrops), axis=0).astype(np.int16)
-    diff = _max3(np.abs(crop.astype(np.int16) - bg))
+    bg = _median4(*bcrops) if len(bcrops) == 4 else np.median(np.stack(bcrops), axis=0).astype(np.uint8)
+    diff = _max3(cv2.absdiff(crop, bg))
     moving = (diff > 22).astype(np.uint8)
     moving = cv2.dilate(moving, np.ones((5, 5), np.uint8))
     notface = 1 - face_mask(crop.shape, kp, sc, x0, y0, ppm)
@@ -187,7 +187,8 @@ def detect_frame(fc: FrameCache, t: int, kp: np.ndarray, sc: np.ndarray, side: d
     full = (0.15 * ppm) ** 2 * 0.8  # blade face ~15x15 cm
     cands = []
     masks = {}
-    for kind, cmap, wkind in (("red", red_map(crop), 1.0), ("dark", dark_map(crop, bg), 0.6)):
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    for kind, cmap, wkind in (("red", red_map(crop, hsv), 1.0), ("dark", dark_map(crop, bg, hsv), 0.6)):
         m = cmap & moving & notface
         m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
         m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
@@ -247,13 +248,25 @@ def detect(video: str, kp2d: np.ndarray, score: np.ndarray, frames, hand: str = 
     fc.size = max(fc.size, hi - lo + 10)
     for t in range(lo, hi + 1):  # decode the window once, sequentially (seeking 1080p H.264 is slow)
         fc.get(t)
-    res = []
-    for t in frames:
+
+    def one(t):  # frames are independent (no previous-position prior) and all cached above: run in threads
         r = detect_frame(fc, t, kp2d[t], score[t], side, ppm, None if hand_ref is None else hand_ref[t], None, debug,
                          contours=contours)
         r["t"] = t
-        res.append(r)
-    return res, ppm
+        return r
+    return list(_pool().map(one, frames)), ppm
+
+
+_POOL = None
+
+
+def _pool():
+    """Threads for detect_frame (OpenCV and the big numpy operations release the GIL)."""
+    global _POOL
+    if _POOL is None:
+        from concurrent.futures import ThreadPoolExecutor
+        _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="racket2d")
+    return _POOL
 
 
 def track(res: list[dict], ppm: float, hand_ref: np.ndarray, miss_cost: float = 3.0, sigma_off_m: float = 0.10):
